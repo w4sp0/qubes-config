@@ -1,0 +1,6 @@
+Types: deb
+URIs: https://download.sublimetext.com/
+Suites: apt/stable
+Signed-by: /usr/share/keyrings/sublime.asc
+
+# vim: ft=debsources

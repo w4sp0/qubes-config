@@ -1,0 +1,111 @@
+#!/bin/sh
+
+set -eu
+
+usage(){
+  cat <HERE
+Usage: ${0##*/} [--clean] [--] COMMAND [ARGUMENT...]
+       ${0##*/} --fetch PATH
+
+  Send the tracked and untracked but not ignored files of the current Git worktree
+  with submodules to a disposable and run COMMAND there, in the current directory
+  of the tree. The exit code is the exit code of COMMAND.
+
+      -c, --clean   run in a new disposable of dvm-QUBE instead of disp-QUBE
+      -f, --fetch   copy PATH of the worktree in disp-QUBE to ~/QubesIncoming
+
+  Environment:
+  # shellcheck disable=SC1036
+  DEVRUN_TARGET   session qube (default: disp-QUBE)
+  DEVRUN_DVM      template for clean runs (default: @dispvm:dvm-QUBE)
+HERE
+}
+
+die(){
+  printf '%s\n' "devrun: error: ${1}" >&2
+  exit 125
+}
+
+list_files(){
+  git ls-files -z --cached --recurse-submodules
+  git ls-files -z --others --exclude-standard
+  #shellcheck disable=SC2016
+  git submodule foreach  --quiet --recursive \
+    'git ls-files -z --others --exclude-standard | sed -z "s|^|${displaypath}/|"'
+}
+
+existing_files(){
+  # shellcheck disable=SC2016
+  xargs -0 -r sh -c '
+    for f do
+      if test -e "${f}" || test -L "${f}"; then printf "%s\0" "${f}"; fi
+    done
+  ' sh
+}
+
+send(){
+  printf '%s\n' "devrun-1" "${mode}" "${top}" "${dir}" "${#}"
+  for arg do
+    printf '%s' "${arg}" | base64 -w0
+    printf '\n'
+  done
+  if test "${mode}" = "run"; then
+    (cd -- "${top}" && list_files | existing_files) |
+      tar -C "${top}" --null --no-recursion -T - -c -f -
+  fi
+}
+
+sanitize(){
+  LC_ALL=C stdbuf -oL tr -c '\11\12\10-\176' '?'
+}
+
+mode="run"
+clean=0
+while test "${#}" -gt 0; do
+  case "${1}" in
+    -c|--clean) clean=1; shift ;;
+    -f|--fetch) mode="fetch"; shift; break ;;
+    --) shift; break ;;
+    -*) die "Unknown option: ${1}" ;;
+    *) break ;;
+  esac
+done
+
+if test "${#}" -eq 0; then
+  usage >&2
+  exit 2
+fi
+
+qube="$(qubesdb-read /name)"
+top="$(git rev-parse --show-toplevel 2>/dev/null)" ||
+  die "Not inside a git worktree"
+prefix="$(git rev-parse --show-prefix)"
+dir="${prefix%/}"
+dir="${dir:-.}"
+
+if test "${mode}" = "fetch";
+  test "${clean}" -eq 0 || die "A clean disposable has nothing to fetch"
+  test "${#}" -eq 1 || die "Fetch takes one path"
+  path="${1%/}"
+  set -- "${prefix}/${path#./}"
+fi
+
+if test "${clean}" -eq 1; then
+  target="${DEVRUN_DVM:-@dispvm:dvm-${qube}}"
+else
+  target="${DEVRUN_TARGET:-disp-${qube}}"
+fi
+
+exec 3>&1
+status="$(
+  {
+    {
+    # shellcheck disable=SC2310
+    send "${@}" | qrexec-client-vm "${target}" qusal.DevRun &&
+      rc=0 || rc="${?}"
+    printf '%s' "${rc}" >&4
+    } | sanitise >&3
+  } 4>&1
+)
+exec 3>&-
+exit "${status:-125}"

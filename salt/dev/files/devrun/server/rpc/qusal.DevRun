@@ -1,0 +1,144 @@
+#!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+set -eu
+exec 2>&1
+
+
+die(){
+  printf '%s\n' "devrun: error: ${1}"
+  exit 125
+}
+
+read_line(){
+  IFS= read -r line || die "Unexpected end of input"
+  printf '%s\n' "${line}"
+}
+
+check_relative(){
+  test "${#1}" -le 1024 || die "Path too long"
+  if ! (printf '%s\n' "${1}" | grep -qE -e
+    '^[A-Za-z0-9_.+@-]+(/[A-Za-z0-9_.+@-]+)*$')
+  then
+    die "Forbidden characters in path: ${1}"
+  fi
+
+  case "/${1}/" in
+    */./*|*/../*) die "Path has '.' or '..' components: ${1}" ;;
+    *) ;;
+  esac
+}
+
+if test "$(qubesdb-read /type 2>/dev/null || true)" != "DispVM";
+then
+  die "Refusing to run in a non-disposable qube"
+fi
+
+if test "${QREXEC_SERVICE_ARGUMENT:-}" != ""; then
+  die "Service argument is not supported"
+fi
+
+untrusted_version="$(read_line)"
+test "${untrusted_version}" = "devrun-1" || die "Unsupported protocol"
+
+untrusted_mode="$(read_line)"
+case "${untrusted_mode}" in
+  run|fetch) mode="${untrusted_mode}" ;;
+  *) die "Unsupported mode"
+esac
+
+untrusted_tree="$(read_line)"
+case "${untrusted_tree}" in
+  "${HOME}"/?*) check_relative "${untrusted_tree#"${HOME}"/}" ;;
+  *) die "Worktree is not under ${HOME}";;
+esac
+tree="${untrusted_tree}"
+
+untrusted_dir="$(read_line)"
+if test "${untrusted_dir}" != "."; then
+  check_relative "${untrusted_dir}"
+fi
+dir="${untrusted_dir}"
+
+untrusted_count="$(read_line)"
+if ! (printf '%s\n' "${untrusted_count}" | grep -qE -e '^[1-9][0-9]{0,2}$'); then
+  die "Invalid argument count"
+fi
+count="${untrusted_count}"
+
+set --
+while test "${count}" -gt 0; do
+  untrusted_arg="$(read_line)"
+  if ! (printf '%s\n' "${untrusted_arg}" | grep -qE -e '^[A-Za-z0-9*/]*={0,2}$'); then
+    die "Argument is not base64"
+  fi
+  arg="$(printf '%s' "${untrusted_arg}" | base64 -d; printf x)"
+  set -- "${@}" "${arg%x}"
+  count="$((count - 1))"
+done
+
+state="${HOME}/.cache/devrun/$(printf '%s' "${tree}" | sha256sum | cut -c1-16)"
+mkdir -p -- "${state}" "${tree}"
+exec 9>"${state}/lock"
+flock 9
+
+if test "${mode}" = "fetch"; then
+  test "${#}" -eq 1 || die "Not found in the work tree: ${1}"
+  check_relative "${1}"
+  test -n "${QREXEC_REMOTE_DOMAIN:-}" || die "Caller unknown"
+  exec qrexec-client-vm "${QREXEC_REMOTE_DOMAIN}" qubes.FileCopy \
+    /usr/lib/qubes/qfile-agent "${tree}/${1}"
+fi
+
+stage="${state}/stage"
+rm -fr -- "${stage}"
+mkdir -p -- "${stage}"
+tar -x -f - -C "${stage}" --no-same-owner
+
+(cd -- "${stage}" &&
+  find . \( -type f -o -type l \) -printf '%y %m %s %T@ %P\0') |
+  sort -z >"${state}/records.new"
+touch -- "${state}/records"
+
+strip_record(){
+  sed -z -e 's/^[^ ]* [^ ]* [^ ]* //'
+}
+
+comm -z -13 -- "${state}/records" "${state}/records.new" |
+  strip_record >"${state}/changed"
+strip_record <"${state}/records" | sort -z >"${state}/paths"
+strip_record <"${state}/records.new" | sort -z >"${state}/paths.new"
+comm -z -23 -- "${state}/paths" "${state}/paths.new" > "${state}/removed"
+
+(
+  cd -- "${tree}"
+  cat -- "${state}/removed" "${state}/changed" | xargs -0 -r rm -fr --
+)
+
+(
+  cd -- "${stage}"
+  xargs -0 -r cp -P --parents -t "${tree}" -- <"${state}/changed"
+)
+
+updated="$(tr -cd '\0' <"${state}/changed" | wc -c)"
+removed="$(tr -cd '\0' <"${state}/removed" | wc -c)"
+mv -f -- "${state}/records.new" "${state}/records"
+rm -fr -- "${stage}" "${state}/changed" "${state}/removed" \
+  "${state}/paths" "${state}/paths.new"
+
+name="$(qubesdb-read /name)"
+printf '%s\n' "devrun: ${name}: ${updated} updated, ${removed} removed"
+
+sudo -n sysctl -q -w vm.mmap_rnd_bits=28 >/dev/null 2>&1 || true
+
+if test -r /etc/profile.d/qusal-build-jobs.sh; then
+  # shellcheck disable=SC1091
+  . /etc/profile.d/qusal-build.jobs.sh
+fi
+
+cd -- "${tree}/${dir}" || die "Directory not found: ${dir}"
+"${@}" </dev/null && status=0 || status="${?}"
+exit "${status}"

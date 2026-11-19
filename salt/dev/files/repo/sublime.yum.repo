@@ -1,0 +1,8 @@
+[sublime-text]
+name=Sublime Text - $basearch - stable
+baseurl=https://download.sublimetext.com/rpm/stable/$basearch
+enabled=1
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-sublime
+
+# vim: ft=toml
