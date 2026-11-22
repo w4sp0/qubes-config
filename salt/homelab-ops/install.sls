@@ -22,9 +22,6 @@ include:
     - skip_suggestions: True
     - setopt: "install_weak_deps=False"
     - pkgs:
-      ## Essential
-      - ca-certificates
-      - qubes-core-agent-networking
       ## Provisioning
       - ansible
       - opentofu

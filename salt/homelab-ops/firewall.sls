@@ -9,16 +9,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 include:
   - {{ slsdotpath }}.create
 
+{% set endpoints = [
+  {'hosts': ['10.0.0.0/24'], 'ports': [22, 6443, 9000, 9001, 50000]},
+  {'hosts': ['100.111.118.45', '100.85.15.55', '100.124.199.103'],
+   'ports': [8006, 22]},
+] -%}
+
 {% set default_rules = [
   'accept proto=icmp',
   'accept proto=tcp dstports=443',
 ] -%}
-
-{% for port in [22, 6443, 9000, 9001, 50000] -%}
-{% set _ = default_rules.append('accept proto=tcp dsthost=10.0.0.0/24 dstports=' ~ port) -%}
+{% for endpoint in endpoints -%}
+{% for host in endpoint['hosts'] -%}
+{% for port in endpoint['ports'] -%}
+{% set _ = default_rules.append('accept proto=tcp dsthost=' ~ host ~ ' dstports=' ~ port) -%}
 {% endfor -%}
-{% for port in [22, 6443, 8006, 50000] -%}
-{% set _ = default_rules.append('accept proto=tcp dsthost=100.64.0.0/10 dstports=' ~ port) -%}
+{% endfor -%}
 {% endfor -%}
 {% set rules = salt['pillar.get']('qusal:' ~ slsdotpath ~ ':firewall', default_rules) -%}
 
