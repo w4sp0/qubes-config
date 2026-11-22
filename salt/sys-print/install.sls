@@ -29,9 +29,12 @@ include:
       ## Print
       - system-config-printer
       ## Scan
-      - simple-scan
-      - sane-airscan
-
+      # TODO: need to check the lates packages for debian13,
+      # currently these are failing
+      # - simple-scan
+      # - sane-airscan
+      #  'sane',
+      #  'sane-utils',
 {% set pkg = {
     'Arch': {
       'pkg': [
@@ -53,8 +56,6 @@ include:
         'printer-driver-cups-pdf',
         'printer-driver-gutenprint',
         'qubes-core-agent-networking',
-        'sane',
-        'sane-utils',
       ],
     },
     'RedHat': {
