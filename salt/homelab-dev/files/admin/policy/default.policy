@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+## Do not modify this file, create a new policy with a lower number in the
+## file name instead. For example `30-user.policy`.
+qusal.InstallBinary +talosctl    @tag:qusal-builder  tpl-{{ sls_path }} allow user=root
+qusal.InstallBinary +terragrunt  @tag:qusal-builder  tpl-{{ sls_path }} allow user=root
+qusal.InstallBinary +cilium      @tag:qusal-builder  tpl-{{ sls_path }} allow user=root
+qusal.InstallBinary +hubble      @tag:qusal-builder  tpl-{{ sls_path }} allow user=root
+qusal.InstallBinary +argocd      @tag:qusal-builder  tpl-{{ sls_path }} allow user=root
+qusal.InstallBinary +kubeconform @tag:qusal-builder  tpl-{{ sls_path }} allow user=root
+qusal.InstallBinary +kubectx     @tag:qusal-builder  tpl-{{ sls_path }} allow user=root
+qusal.InstallBinary +kubens      @tag:qusal-builder  tpl-{{ sls_path }} allow user=root
+qusal.InstallBinary +mcli        @tag:qusal-builder  tpl-{{ sls_path }} allow user=root
+qusal.InstallBinary +talosctl    @anyvm              @anyvm              deny
+qusal.InstallBinary +terragrunt  @anyvm              @anyvm              deny
+qusal.InstallBinary +cilium      @anyvm              @anyvm              deny
+qusal.InstallBinary +hubble      @anyvm              @anyvm              deny
+qusal.InstallBinary +argocd      @anyvm              @anyvm              deny
+qusal.InstallBinary +kubeconform @anyvm              @anyvm              deny
+qusal.InstallBinary +kubectx     @anyvm              @anyvm              deny
+qusal.InstallBinary +kubens      @anyvm              @anyvm              deny
+qusal.InstallBinary +mcli        @anyvm              @anyvm              deny
+## vim:ft=qrexecpolicy
