@@ -1,0 +1,89 @@
+{#
+SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+
+{% set talosctl = {
+  'name': 'talosctl',
+  'method': 'release',
+  'url': 'https://github.com/siderolabs/talos/releases/download/v1.12.6/talosctl-linux-amd64',
+  'url_sha256': '4c41a3b10b075292e64b182283d558e9d8e935f43239de1ed4e4b14359593efb',
+  'member': '-',
+  'sha256': '4c41a3b10b075292e64b182283d558e9d8e935f43239de1ed4e4b14359593efb',
+} -%}
+
+{% set terragrunt = {
+    'name': 'terragrunt',
+    'method': 'release',
+    'url': 'https://github.com/gruntwork-io/terragrunt/releases/download/v1.2.2/terragrunt_linux_amd64.tar.gz',
+    'url_sha256': '14b076f509478202701d8c6c7338c3d5842f160e0f9d9f98b6518ab389f7d7a3',
+    'member': 'terragrunt_linux_amd64',
+    'sha256': '1ba4ad11cf6ac277e8ba59a3fdceb8576778e22f6a24bedd542e91bad9f36491',
+} -%}
+
+{% set cilium = {
+    'name': 'cilium',
+    'method': 'release',
+    'url': 'https://github.com/cilium/cilium-cli/releases/download/v0.20.3/cilium-linux-amd64.tar.gz',
+    'url_sha256': 'b987ad0d195310d3fc96553aa7bcd41d1e97b64713ecdfee3eb48dd27e1ec7d7',
+    'member': 'cilium',
+    'sha256': 'e950aed128c3bc44b200dd98a5efb55d8852a103af89b466f77d8cc305fd034c',
+} -%}
+
+{% set hubble = {
+    'name': 'hubble',
+    'method': 'release',
+    'url': 'https://github.com/cilium/hubble/releases/download/v1.19.4/hubble-linux-amd64.tar.gz',
+    'url_sha256': 'c7c37a5f27ed2ae2d5495c6ddbecc61cebbb841508e77af3c131e96f005ed247',
+    'member': 'hubble',
+    'sha256': 'cd048f437e5e92799ba388567d9629e0da78bc9c2f61e6a6dbd44c2da5d8b002',
+} -%}
+
+{% set argocd = {
+    'name': 'argocd',
+    'method': 'release',
+    'url': 'https://github.com/argoproj/argo-cd/releases/download/v3.6.1/argocd-linux-amd64',
+    'url_sha256': '46d2fc941071f0a0c36326a67a431d34b1479e1a24737f7b367abc93968beadc',
+    'member': '-',
+    'sha256': '46d2fc941071f0a0c36326a67a431d34b1479e1a24737f7b367abc93968beadc',
+} -%}
+
+{% set kubeconform = {
+    'name': 'kubeconform',
+    'method': 'release',
+    'url': 'https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz',
+    'url_sha256': '9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883',
+    'member': 'kubeconform',
+    'sha256': '457722b36e98d7bdbc91525e594951ef5d7ea3a29da2d13b9b28a2fb8a5097b7',
+} -%}
+
+{% set kubectx = {
+    'name': 'kubectx',
+    'method': 'release',
+    'url': 'https://github.com/ahmetb/kubectx/releases/download/v0.11.0/kubectx_v0.11.0_linux_x86_64.tar.gz',
+    'url_sha256': '08e031c54fbffb3f100e904e4eae94bba2730fedf4869921fda79e4d7a8f5d4c',
+    'member': 'kubectx',
+    'sha256': 'b24e6a157ddb824473349ec09e2b7487b6faeb3a9a3ca71a1615e06520b74aa6',
+} -%}
+
+{% set kubens = {
+    'name': 'kubens',
+    'method': 'release',
+    'url': 'https://github.com/ahmetb/kubectx/releases/download/v0.11.0/kubens_v0.11.0_linux_x86_64.tar.gz',
+    'url_sha256': '326c021c7b35468ed9a187b361198d0f22ae32828139c65eb6670c0d8301cc09',
+    'member': 'kubens',
+    'sha256': '91ca1b0294b4ba5e842f378a9f59c380800314d0f5adad74b8e5b86df968669f',
+} -%}
+
+{% set mcli = {
+    'name': 'mcli',
+    'method': 'release',
+    'url': 'https://github.com/pgsty/mc/releases/download/RELEASE.2026-11-12T00-00-00Z/mcli_20261112000000.0.0_linux_amd64.tar.gz',
+    'url_sha256': '68875c7fdd06a76af12b74753506df65226d1bec65a405d2617d76448c229ba2',
+    'member': 'mcli',
+    'sha256': 'b7444fbc697e857784b25a009607737c844e7d57a7e340f67e4d8db166038c09',
+} -%}
+
+{% set pins = [talosctl, terragrunt, cilium, hubble, argocd, kubeconform,
+               kubectx, kubens, mcli] -%}
