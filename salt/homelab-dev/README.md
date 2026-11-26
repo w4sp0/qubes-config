@@ -20,10 +20,10 @@ a disposable "disp-homelab-dev" to validate it. Both use the template
 [dev](../dev/README.md) formula, the formatters `tofu fmt` and
 `terragrunt hcl fmt`, the renderers `kubectl kustomize` and `helm`, the
 validator kubeconform, and the linters yamllint, ShellCheck, hadolint,
-codespell and gitlint. A disposable of the [builder](../builder/README.md)
-formula downloads the pinned releases of terragrunt and kubeconform, and
-the template installs each binary only if its SHA-256 matches the pin in
-`binaries.jinja`.
+codespell and gitlint, as well as uv and ruff for python.
+A disposable of the [builder](../builder/README.md) formula downloads the
+pinned releases of terragrunt and kubeconform, and the template installs
+each binary only if its SHA-256 matches the pin in `binaries.jinja`.
 
 The qube "homelab-dev" holds no credentials and has no netvm. It reaches
 only sys-pgp, sys-git and sys-ssh-agent through Qrexec. Code that downloads

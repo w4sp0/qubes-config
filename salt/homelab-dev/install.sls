@@ -27,6 +27,10 @@ include:
       ## Kubernetes: client minor matches Talos v1.12 (Kubernetes 1.35)
       - kubernetes1.35-client
       - helm
+      ## python goodies
+      - python3
+      - uv
+      - ruff
       ## Remote access and data
       - yamllint
       - codespell
