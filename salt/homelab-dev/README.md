@@ -112,7 +112,7 @@ they do not shadow the rules of `homelab-ops`, which pins `terragrunt` too.
     terragrunt hcl fmt --check
     yamllint .
     shellcheck kubernetes/ha-k8s/bootstrap/*.sh kubernetes/ha-k8s/scripts/*.sh
-    hadolint osint-worker/Dockerfile
+    hadolint osint-worker/Containerfile
     codespell
     ```
 
