@@ -20,6 +20,8 @@
 ##
 ## LIFEOS_REPO   the repository: default ~/src/lifeos/main (worktree of a
 ##               bare clone) if it exists, else ~/src/lifeos (plain clone)
+## LIFEOS_REMOTE the remote: default the branch's remote, else the only
+##               remote, else origin
 ## LIFEOS_WORDS  forbidden words, default ~/.config/lifeos/forbidden-words:
 ##               one word or name per line, lines starting with # ignored.
 ##               It must exist (it may be empty), so a lost list is noticed.
@@ -31,6 +33,10 @@
 ## least fully (gpg.minTrustLevel).
 
 set -eu
+
+## Case-insensitive matching of letters such as Ł needs a UTF-8 locale,
+## whatever locale the timer was started with.
+export LC_ALL=C.UTF-8
 
 words="${LIFEOS_WORDS:-${HOME}/.config/lifeos/forbidden-words}"
 state="${XDG_STATE_HOME:-${HOME}/.local/state}/lifeos"
@@ -56,6 +62,7 @@ later() {
     printf '%s will retry: %s\n' "$(now)" "$*" > "${state}/status"
     exit 0
   fi
+  test -e "${state}/last-ok" || stop "no good sync yet: $*"
   stop "no good sync for a day: $*"
 }
 
@@ -105,6 +112,22 @@ top="$(git -C "${repo}" rev-parse --show-toplevel 2>/dev/null)" ||
 test -r "${words}" || stop "no word list in ${words} (create it, even empty)"
 cd "${top}"
 
+branch="$(git symbolic-ref -q --short HEAD)" ||
+  stop "not on a branch in ${top}"
+
+remote="${LIFEOS_REMOTE:-$(git config "branch.${branch}.remote" || true)}"
+if test -z "${remote}"; then
+  remotes="$(git config --get-regexp '^remote\..*\.url$' |
+    sed -e 's/^remote\.//' -e 's/\.url .*//')"
+  case "$(printf '%s\n' "${remotes}" | grep -c .)" in
+    0) stop "no remote in ${top}" ;;
+    1) remote="${remotes}" ;;
+    *) remote="origin" ;;
+  esac
+fi
+git config "remote.${remote}.url" >/dev/null ||
+  stop "no remote ${remote} in ${top} (set branch.${branch}.remote)"
+
 ## Set here too, so signing and checks hold whatever the global config says.
 git config user.name "${device}"
 git config user.email "${device}@lifeos.invalid"
@@ -113,12 +136,11 @@ git config --local user.signingKey >/dev/null ||
 git config commit.gpgSign true
 git config merge.verifySignatures true
 git config gpg.minTrustLevel fully
-## A bare clone has no fetch refspec: nothing would arrive in origin/*.
-git config remote.origin.fetch >/dev/null ||
-  git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+## A bare clone has no fetch refspec: nothing would arrive in REMOTE/*.
+git config "remote.${remote}.fetch" >/dev/null ||
+  git config "remote.${remote}.fetch" \
+    "+refs/heads/*:refs/remotes/${remote}/*"
 
-branch="$(git symbolic-ref -q --short HEAD)" ||
-  stop "not on a branch in ${top}"
 for path in rebase-merge rebase-apply MERGE_HEAD; do
   if test -e "$(git rev-parse --git-path "${path}")"; then
     stop "a rebase or merge is unfinished in ${top}"
@@ -156,14 +178,15 @@ if ! git diff --cached --quiet; then
   fi
 fi
 
-if ! timeout 120 git fetch -q origin 2>"${state}/fetch.err"; then
+if ! timeout 120 git fetch -q "${remote}" 2>"${state}/fetch.err"; then
   later "fetch: $(head -n 1 "${state}/fetch.err")"
 fi
 
 ## A fresh worktree tracks nothing yet: follow the server's branch.
 if ! git rev-parse -q --verify '@{upstream}' >/dev/null &&
-   git rev-parse -q --verify "refs/remotes/origin/${branch}" >/dev/null; then
-  git branch -q --set-upstream-to="origin/${branch}"
+   git rev-parse -q --verify "refs/remotes/${remote}/${branch}" >/dev/null
+then
+  git branch -q --set-upstream-to="${remote}/${branch}"
 fi
 
 ## Notes (vimwiki/) merge with both versions kept (.gitattributes:
@@ -198,7 +221,8 @@ fi
 
 ## Nothing written yet in a fresh clone: nothing to push.
 if git rev-parse -q --verify HEAD >/dev/null; then
-  if ! timeout 120 git push -q -u origin HEAD 2>"${state}/push.err"; then
+  if ! timeout 120 git push -q -u "${remote}" HEAD 2>"${state}/push.err"
+  then
     later "push: $(head -n 1 "${state}/push.err")"
   fi
 fi
