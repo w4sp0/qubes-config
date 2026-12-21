@@ -12,5 +12,7 @@
 qusal.ConnectTCP +{{ git['host'] }}+{{ git.get('port', 22) }} {{ sls_path }} @default allow target={{ git['proxy'] }}
 {% endif -%}
 qusal.ConnectTCP * {{ sls_path }} @anyvm deny
+qusal.SshAgent +lifeos {{ sls_path }} @default allow target=sys-ssh-agent
+qusal.SshAgent +lifeos @anyvm @anyvm deny
 
 ## vim:ft=qrexecpolicy

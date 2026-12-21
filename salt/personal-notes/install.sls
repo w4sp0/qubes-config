@@ -24,6 +24,12 @@ include:
     - skip_suggestions: True
     - setopt: "install_weak_deps=False"
     - pkgs:
+      - dunst
       - libnotify-bin
 
-{% endif -%}
+"{{ slsdotpath }}-ssh-agent-forwarder":
+  service.enabled:
+    - require:
+      - sls: dev.install-common
+    - name: qusal-ssh-agent-forwarder@lifeos.service
+a% endif -%}

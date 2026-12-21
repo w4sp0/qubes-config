@@ -48,6 +48,7 @@ max_path_size=4096
 path_size=$(printf '%s' "${last_backup}" | wc -c)
 if test "${path_size}" -gt "${max_path_size}"; then
   printf '%s\n' "error: absolute path larger than ${max_path_size}" >&2
+  exit 1
 fi
 
 printf '%.*s' "${max_path_size}" "${last_backup}"

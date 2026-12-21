@@ -9,6 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 include:
   - {{ slsdotpath }}.install-repo
   - utils.tools.common.update
+  - sys-net.install-proxy
 
 "{{ slsdotpath }}-systemd":
   file.recurse:

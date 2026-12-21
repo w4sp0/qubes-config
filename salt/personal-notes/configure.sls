@@ -54,12 +54,4 @@ include:
     - user: user
     - group: user
 
-"{{ slsdotpath }}-ssh-key":
-  cmd.run:
-    - require:
-      - file: "{{ slsdotpath }}-home"
-    - name: ssh-keygen -q -t ed25519 -N '' -C lifeos-personal-notes -f /home/user/.ssh/id_lifeos
-    - runas: user
-    - creates: /home/user/.ssh/id_lifeos
-
 {% endif -%}
