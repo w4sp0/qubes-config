@@ -8,23 +8,34 @@
 ##
 ## lifeos-sync.timer runs it every 15 minutes; run it by hand to sync now.
 ## It stops and tells you only when:
-##   - a change contains a forbidden word (nothing is committed), or
+##   - something not on the server yet has a forbidden word: a change, a
+##     commit made by hand, or its message (nothing is synced), or
+##   - a commit cannot be signed, or
+##   - a commit from the server has no trusted signature (nothing from the
+##     server is used), or
 ##   - another device's change clashes with yours (yours stays committed
 ##     here), or
 ##   - there has been no good sync for a day.
 ## A missing connection is normal: it tries again on the next run.
 ##
-## LIFEOS_REPO   the repository, default ~/src/lifeos
+## LIFEOS_REPO   the repository: default ~/src/lifeos/main (worktree of a
+##               bare clone) if it exists, else ~/src/lifeos (plain clone)
 ## LIFEOS_WORDS  forbidden words, default ~/.config/lifeos/forbidden-words:
 ##               one word or name per line, lines starting with # ignored.
 ##               It must exist (it may be empty), so a lost list is noticed.
+##
+## Commits are signed with the repository's user.signingKey if set, else
+## with the user ID <DEVICE@lifeos.invalid> (in a qube: through split-gpg2).
+## Rebase does not check signatures, so every commit from the server is
+## checked here first: it must carry a signature from a key trusted at
+## least fully (gpg.minTrustLevel).
 
 set -eu
 
-repo="${LIFEOS_REPO:-${HOME}/src/lifeos}"
 words="${LIFEOS_WORDS:-${HOME}/.config/lifeos/forbidden-words}"
 state="${XDG_STATE_HOME:-${HOME}/.local/state}/lifeos"
 device="$(uname -n)"
+tab="$(printf '\t')"
 
 mkdir -p "${state}"
 
@@ -48,58 +59,131 @@ later() {
   stop "no good sync for a day: $*"
 }
 
-test -d "${repo}/.git" || stop "no repository in ${repo}"
-test -r "${words}" || stop "no word list in ${words} (create it, even empty)"
-cd "${repo}"
+## changes SUFFIX: read a diff, write "FILE SUFFIX<tab>TEXT" for each file
+## name (TEXT is the name) and each added line (TEXT is the line).
+changes() {
+  awk -v tab="${tab}" -v suffix="$1" '
+    /^diff --git / { head = 1; file = ""; next }
+    /^@@/          { head = 0; next }
+    head && (/^\+\+\+ / || /^rename to /) {
+      file = $0
+      sub(/^(\+\+\+ |rename to )"?(b\/)?/, "", file)
+      sub(/"$/, "", file)
+      if (file == "/dev/null") { file = ""; next }
+      print file suffix tab file
+      next
+    }
+    !head && /^\+/ && file != "" { print file suffix tab substr($0, 2) }'
+}
 
-## This repository only: commits come from a timer and from devices that
-## cannot sign, so no signing and no signature checks here.
+## outgoing: what is not on the server yet, one "WHERE<tab>TEXT" line each:
+## the commits made here (messages, file names, added lines), then the index.
+outgoing() {
+  range=""
+  if git rev-parse -q --verify HEAD >/dev/null; then
+    range="HEAD"
+    if git rev-parse -q --verify '@{upstream}' >/dev/null; then
+      range='@{upstream}..HEAD'
+    fi
+    git log --format='%B' "${range}" |
+      sed "s/^/(message of a commit not pushed yet)${tab}/"
+    git -c core.quotePath=false log -p -U0 --no-color --format= "${range}" |
+      changes " (in a commit not pushed yet)"
+  fi
+  git -c core.quotePath=false diff --cached -U0 --no-color | changes ""
+}
+
+if test -n "${LIFEOS_REPO:-}"; then
+  repo="${LIFEOS_REPO}"
+elif test -e "${HOME}/src/lifeos/main/.git"; then
+  repo="${HOME}/src/lifeos/main"
+else
+  repo="${HOME}/src/lifeos"
+fi
+top="$(git -C "${repo}" rev-parse --show-toplevel 2>/dev/null)" ||
+  stop "no repository in ${repo}"
+test -r "${words}" || stop "no word list in ${words} (create it, even empty)"
+cd "${top}"
+
+## Set here too, so signing and checks hold whatever the global config says.
 git config user.name "${device}"
 git config user.email "${device}@lifeos.invalid"
-git config commit.gpgSign false
-git config merge.verifySignatures false
+git config --local user.signingKey >/dev/null ||
+  git config user.signingKey "<${device}@lifeos.invalid>"
+git config commit.gpgSign true
+git config merge.verifySignatures true
+git config gpg.minTrustLevel fully
+## A bare clone has no fetch refspec: nothing would arrive in origin/*.
+git config remote.origin.fetch >/dev/null ||
+  git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
-if test -d .git/rebase-merge || test -d .git/rebase-apply ||
-   test -f .git/MERGE_HEAD; then
-  stop "a rebase or merge is unfinished in ${repo}"
-fi
+branch="$(git symbolic-ref -q --short HEAD)" ||
+  stop "not on a branch in ${top}"
+for path in rebase-merge rebase-apply MERGE_HEAD; do
+  if test -e "$(git rev-parse --git-path "${path}")"; then
+    stop "a rebase or merge is unfinished in ${top}"
+  fi
+done
 
 git add -A
-if ! git diff --cached --quiet; then
-  pattern="$(mktemp)"
-  trap 'rm -f "${pattern}"' EXIT
-  grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*#' "${words}" \
-    > "${pattern}" || true
-  if test -s "${pattern}"; then
-    ## Check the names of changed files and the lines they add.
-    hits="$(
-      git diff --cached --name-only | while IFS= read -r file; do
-        found="$(
-          {
-            printf '%s\n' "${file}"
-            git diff --cached -U0 --no-color -- "${file}" |
-              sed -n -e '/^+++ /d' -e 's/^+//p'
-          } | grep -i -o -w -F -f "${pattern}" | sort -u | tr '\n' ' '
-        )"
-        test -z "${found}" || printf '%s: %s\n' "${file}" "${found}"
-      done
-    )"
-    if test -n "${hits}"; then
-      git reset -q
-      stop "forbidden word, nothing synced. ${hits}"
-    fi
+
+## Only TEXT is checked; WHERE says where a hit is.
+pattern="$(mktemp)"
+out="$(mktemp)"
+trap 'rm -f "${pattern}" "${out}"' EXIT
+grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*#' "${words}" \
+  > "${pattern}" || true
+if test -s "${pattern}"; then
+  outgoing > "${out}"
+  if cut -f 2- "${out}" | grep -q -i -w -F -f "${pattern}"; then
+    what="$(cut -f 2- "${out}" | grep -o -i -w -F -f "${pattern}" |
+      tr '[:upper:]' '[:lower:]' | sort -u | tr '\n' ' ')"
+    where="$(cut -f 2- "${out}" | grep -n -i -w -F -f "${pattern}" |
+      cut -d : -f 1 |
+      awk -F "${tab}" 'NR == FNR { hit[$1]; next } FNR in hit { print $1 }' \
+        - "${out}" | sort -u | tr '\n' ' ')"
+    git reset -q
+    stop "forbidden word, nothing synced: ${what}in: ${where}"
   fi
-  git commit -q --no-verify -m "sync from ${device}"
+fi
+
+if ! git diff --cached --quiet; then
+  if ! git commit -q --no-verify -m "sync from ${device}" \
+       2>"${state}/commit.err"; then
+    why="$(grep -m 1 '^gpg:' "${state}/commit.err" ||
+      tail -n 1 "${state}/commit.err")"
+    stop "could not sign: ${why}"
+  fi
 fi
 
 if ! timeout 120 git fetch -q origin 2>"${state}/fetch.err"; then
   later "fetch: $(head -n 1 "${state}/fetch.err")"
 fi
 
+## A fresh worktree tracks nothing yet: follow the server's branch.
+if ! git rev-parse -q --verify '@{upstream}' >/dev/null &&
+   git rev-parse -q --verify "refs/remotes/origin/${branch}" >/dev/null; then
+  git branch -q --set-upstream-to="origin/${branch}"
+fi
+
 ## Notes (vimwiki/) merge with both versions kept (.gitattributes:
 ## merge=union), so a clash is left only in other files, such as tasks.
 if git rev-parse -q --verify '@{upstream}' >/dev/null; then
-  if ! git rebase -q '@{upstream}' >/dev/null 2>&1; then
+  ## Check what came in since the last check (all of it the first time).
+  checked=refs/lifeos/checked
+  range='@{upstream}'
+  if git rev-parse -q --verify "${checked}" >/dev/null; then
+    range="${checked}..@{upstream}"
+  fi
+  for commit in $(git rev-list "${range}"); do
+    if ! git verify-commit "${commit}" >/dev/null 2>&1; then
+      stop "$(git log -1 --format='%h from %an' "${commit}") has no" \
+        "trusted signature, nothing from the server used"
+    fi
+  done
+  git update-ref "${checked}" '@{upstream}'
+
+  if ! git rebase -q '@{upstream}' >/dev/null 2>"${state}/rebase.err"; then
     git rebase --abort >/dev/null 2>&1 || true
     base="$(git merge-base HEAD '@{upstream}')"
     both="$(
@@ -107,6 +191,7 @@ if git rev-parse -q --verify '@{upstream}' >/dev/null; then
         git diff --name-only "${base}" '@{upstream}'; } |
         sort | uniq -d | tr '\n' ' '
     )"
+    test -n "${both}" || stop "rebase: $(head -n 1 "${state}/rebase.err")"
     stop "changed here and on another device: ${both}(yours is kept here)"
   fi
 fi

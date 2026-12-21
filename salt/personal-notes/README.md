@@ -48,6 +48,7 @@ sudo qubesctl top.disable personal-notes
 sudo qubesctl state.apply personal-notes.create
 sudo qubesctl --skip-dom0 --targets=tpl-personal-notes state.apply personal-notes.install
 sudo qubesctl --skip-dom0 --targets=personal-notes state.apply personal-notes.configure
+sudo qubesctl --skip-dom0 --targets=sys-pgp state.apply personal-notes.configure-pgp
 ```
 
 <!-- pkg:end:post-install -->
@@ -56,20 +57,67 @@ sudo qubesctl --skip-dom0 --targets=personal-notes state.apply personal-notes.co
 
 _Default policy_: `personal-notes` may call `qusal.ConnectTCP` only for the
 Git server of the pillar, through the qube of the pillar. Every other
-`qusal.ConnectTCP` call from it is denied.
+`qusal.ConnectTCP` call from it is denied. It may use the agent `lifeos` of
+`sys-ssh-agent` without asking; no other qube may use that agent. It may
+use `sys-pgp` without asking, and `sys-pgp` signs for it without asking
+(`configure-pgp`); it never decrypts for it without asking.
 
 ## Usage
 
-Once, in `personal-notes`:
+Once:
 
-1.  Add `~/.ssh/id_lifeos.pub` as a deploy key with write access to the
-    notes repository, and only there.
-2.  Create the word list, even empty: `~/.config/lifeos/forbidden-words`,
-    one word or name per line, `#` for comments.
-3.  Clone the repository to `~/src/lifeos`, checking the server's host key
-    fingerprint on the first connection.
+1.  In `sys-ssh-agent`, create the key of the agent `lifeos`, without a
+    passphrase so that the timer can use it:
+    `ssh-keygen -t ed25519 -N '' -f ~/.ssh/identities.d/lifeos/id_lifeos`
+    (after `mkdir -m 0700 -p ~/.ssh/identities.d/lifeos`).
+2.  Add its public key as a deploy key with write access to the notes
+    repository, and only there.
+3.  In `sys-pgp`, create the signing key of `personal-notes`, in its own
+    GnuPG home and without a passphrase so that the timer can use it. With
+    the user ID `<personal-notes@lifeos.invalid>`, `lifeos-sync` finds it by
+    itself; a key made another way (for example with `sq`, as the `sys-pgp`
+    README shows) needs its key ID set once in the repository:
+    `git config user.signingKey KEYID`.
 
-Then the timer syncs by itself. `lifeos-sync` syncs now. It stops, with a
-notification, only for a forbidden word, for a clash outside the notes
-(notes keep both versions), or after a day without a good sync. The last
+    ```sh
+    mkdir -m 0700 -p ~/.gnupg/split-gpg/personal-notes
+    gpg --homedir ~/.gnupg/split-gpg/personal-notes --batch \
+      --pinentry-mode loopback --passphrase '' --quick-gen-key \
+      'personal-notes <personal-notes@lifeos.invalid>' ed25519 sign never
+    gpg --homedir ~/.gnupg/split-gpg/personal-notes --armor \
+      --export personal-notes@lifeos.invalid > personal-notes.asc
+    qvm-copy personal-notes.asc
+    ```
+
+4.  In `personal-notes`, import it and trust it ultimately (use the key ID
+    for a key with another user ID); do the same for the key of every other
+    device that writes notes:
+
+    ```sh
+    gpg --import ~/QubesIncoming/sys-pgp/personal-notes.asc
+    gpg --with-colons --list-keys '<personal-notes@lifeos.invalid>' |
+      awk -F: '/^fpr/{print $10 ":6:"; exit}' | gpg --import-ownertrust
+    ```
+
+5.  In `personal-notes`, create the word list, even empty:
+    `~/.config/lifeos/forbidden-words`, one word or name per line, `#` for
+    comments.
+6.  Clone the repository to `~/src/lifeos`, or bare to
+    `~/src/lifeos/.bare` with the worktree `~/src/lifeos/main`, checking
+    the server's host key fingerprint on the first connection.
+    `lifeos-sync` finds either, and sets up what a bare clone lacks.
+
+Then the timer syncs by itself. `lifeos-sync` syncs now. Each commit is
+signed. Each commit from the server is checked before it is used: it must be
+signed by a key trusted at least fully here, because rebase checks nothing.
+Commits made by hand are welcome: they, and their messages, are checked for
+forbidden words before they leave, like everything else.
+
+It stops, with a notification, only for a forbidden word, a commit it cannot
+sign, a commit from the server without a trusted signature, a clash outside
+the notes (notes keep both versions), or a day without a good sync. The last
 result is in `~/.local/state/lifeos/status`.
+
+A commit without a trusted signature blocks every sync until its key is
+trusted here. Do not edit the repository in the web interface: those commits
+are not signed.

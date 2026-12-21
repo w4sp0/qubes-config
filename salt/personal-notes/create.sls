@@ -40,6 +40,7 @@ prefs:
 features:
 - enable:
   - service.qusal-proxy-client
+  - service.split-gpg2-client
 - disable:
   - service.cups
   - service.cups-browsed

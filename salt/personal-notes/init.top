@@ -12,3 +12,5 @@ base:
     - personal-notes.install
   'personal-notes':
     - personal-notes.configure
+  'sys-pgp':
+    - personal-notes.configure-pgp
