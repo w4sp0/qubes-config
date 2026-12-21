@@ -8,7 +8,7 @@ base:
   'dom0':
     - match: nodegroup
     - personal-notes.create
-  'tpl-personal-dev':
+  'tpl-personal-notes':
     - personal-notes.install
   'personal-notes':
     - personal-notes.configure

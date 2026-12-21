@@ -7,18 +7,28 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 {%- from "qvm/template.jinja" import load -%}
 
 include:
-  - personal-dev.create
+  - {{ slsdotpath }}.clone
+
+{% load_yaml as defaults -%}
+name: tpl-{{ slsdotpath }}
+force: True
+require:
+- sls: {{ slsdotpath }}.clone
+prefs:
+- audiovm: ""
+{%- endload %}
+{{ load(defaults) }}
 
 {% load_yaml as defaults -%}
 name: {{ slsdotpath }}
 force: True
 require:
-- sls: personal-dev.create
+- sls: {{ slsdotpath }}.clone
 present:
-- template: tpl-personal-dev
+- template: tpl-{{ slsdotpath }}
 - label: blue
 prefs:
-- template: tpl-personal-dev
+- template: tpl-{{ slsdotpath }}
 - label: blue
 - netvm: ""
 - audiovm: ""

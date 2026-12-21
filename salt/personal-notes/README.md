@@ -11,10 +11,11 @@ Personal notes (vimwiki) and tasks (Backlog.md) in Qubes OS.
 
 ## Description
 
-Creates the qube `personal-notes`: blue, no network, based on
-`tpl-personal-dev`. It holds a full copy of the notes repository and
-synchronises it with the Git server through a Qrexec tunnel, every 15
-minutes, with `lifeos-sync`.
+Creates the template `tpl-personal-notes` (from `debian-minimal`, with the
+editing tools of `dev.install-common` and no toolchains) and the qube
+`personal-notes`: blue, no network. The qube holds a full copy of the notes
+repository and synchronises it with the Git server through a Qrexec tunnel,
+every 15 minutes, with `lifeos-sync`.
 
 ## Installation
 
@@ -35,7 +36,7 @@ qusal:
 
 ```sh
 sudo qubesctl top.enable personal-notes
-sudo qubesctl --targets=tpl-personal-dev,personal-notes state.apply
+sudo qubesctl --targets=tpl-personal-notes,personal-notes state.apply
 sudo qubesctl top.disable personal-notes
 ```
 
@@ -45,7 +46,7 @@ sudo qubesctl top.disable personal-notes
 
 ```sh
 sudo qubesctl state.apply personal-notes.create
-sudo qubesctl --skip-dom0 --targets=tpl-personal-dev state.apply personal-notes.install
+sudo qubesctl --skip-dom0 --targets=tpl-personal-notes state.apply personal-notes.install
 sudo qubesctl --skip-dom0 --targets=personal-notes state.apply personal-notes.configure
 ```
 

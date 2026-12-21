@@ -5,15 +5,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 #}
 
 {#
-personal-notes runs on tpl-personal-dev. This adds what the notes need
-beyond the dev tooling: notify-send, so that lifeos-sync can tell you when
-it stops.
+The editing tools of every dev template (dotfiles, vim, tmux, xclip, mdl,
+offline dictionaries), without the toolchains. Added here: notify-send, so
+that lifeos-sync can tell you when it stops.
 #}
 
 {% if grains['nodename'] != 'dom0' -%}
 
 include:
   - utils.tools.common.update
+  - dev.install-common
 
 "{{ slsdotpath }}-installed":
   pkg.installed:
