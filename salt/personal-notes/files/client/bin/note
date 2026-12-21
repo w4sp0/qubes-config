@@ -1,0 +1,8 @@
+#!/bin/sh
+
+## SPDX-FileCopyrightText: 2026 w4sp0
+##
+## SPDX-License-Identifier: AGPL-3.0-or-later
+
+## note: open a new capture in the inbox. Leave it empty and nothing is kept.
+exec vim -c LifeosCapture

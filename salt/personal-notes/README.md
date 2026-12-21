@@ -12,8 +12,8 @@ Personal notes (vimwiki) and tasks (Backlog.md) in Qubes OS.
 ## Description
 
 Creates the template `tpl-personal-notes` (from `debian-minimal`, with the
-editing tools of `dev.install-common` and no toolchains) and the qube
-`personal-notes`: blue, no network. The qube holds a full copy of the notes
+editing tools of `dev.install-common`, vimwiki and no toolchains) and the
+qube `personal-notes`: blue, no network. The qube holds a full copy of the notes
 repository and synchronises it with the Git server through a Qrexec tunnel,
 every 15 minutes, with `lifeos-sync`.
 
@@ -117,6 +117,18 @@ It stops, with a notification, only for a forbidden word, a commit it cannot
 sign, a commit from the server without a trusted signature, a clash outside
 the notes (notes keep both versions), or a day without a good sync. The last
 result is in `~/.local/state/lifeos/status`.
+
+Writing, in Vim (the wiki is `vimwiki/` of the repository, in Markdown;
+EditorConfig keeps the style):
+
+*   `,nn`: new capture in the inbox, frontmatter filled in. `note` does the
+    same from a terminal.
+*   `,nt`: today's daily note.
+*   `,ni`: the inbox, one line per capture; Enter opens one, `q` closes.
+*   `,ns`: sync now.
+*   `,ww`: the wiki index; `:VimwikiTOC` writes a table of contents.
+
+A capture or daily note left without any text is never saved.
 
 A commit without a trusted signature blocks every sync until its key is
 trusted here. Do not edit the repository in the web interface: those commits

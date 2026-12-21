@@ -18,17 +18,16 @@ include:
     - file_mode: '0644'
     - dir_mode: '0700'
 
-"{{ slsdotpath }}-sync-script":
-  file.managed:
+"{{ slsdotpath }}-scripts":
+  file.recurse:
     - require:
       - file: "{{ slsdotpath }}-home"
-    - name: /home/user/.local/bin/lifeos-sync
-    - source: salt://{{ slsdotpath }}/files/client/bin/lifeos-sync
+    - name: /home/user/.local/bin/
+    - source: salt://{{ slsdotpath }}/files/client/bin
     - user: user
     - group: user
-    - mode: '0755'
-    - makedirs: True
-    - dir_mode: '0700'
+    - file_mode: '0755'
+    - dir_mode: '0755'
 
 "{{ slsdotpath }}-config-dirs":
   file.directory:

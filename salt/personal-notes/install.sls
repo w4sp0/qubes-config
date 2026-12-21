@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 The editing tools of every dev template (dotfiles, vim, tmux, xclip, mdl,
 offline dictionaries), without the toolchains. Added here: notify-send and
 dunst (the notification server), so that lifeos-sync can tell you when it
-stops. The forwarder to the `lifeos` agent of sys-ssh-agent starts at boot:
+stops, and vimwiki (EditorConfig is part of Vim 9.1). The forwarder to the `lifeos` agent of sys-ssh-agent starts at boot:
 the key never enters the qube.
 #}
 
@@ -28,6 +28,7 @@ include:
     - pkgs:
       - dunst
       - libnotify-bin
+      - vim-vimwiki
 
 "{{ slsdotpath }}-ssh-agent-forwarder":
   service.enabled:
