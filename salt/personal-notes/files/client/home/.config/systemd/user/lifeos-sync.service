@@ -1,0 +1,13 @@
+## SPDX-FileCopyrightText: 2026 w4sp0
+##
+## SPDX-License-Identifier: AGPL-3.0-or-later
+
+[Unit]
+Description=Sync the lifeos notes with the Git server
+Documentation=file:%h/.local/bin/lifeos-sync
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/lifeos-sync
+Nice=10
+TimeoutStartSec=5min

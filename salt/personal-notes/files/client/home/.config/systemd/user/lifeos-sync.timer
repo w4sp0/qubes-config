@@ -1,0 +1,13 @@
+## SPDX-FileCopyrightText: 2026 w4sp0
+##
+## SPDX-License-Identifier: AGPL-3.0-or-later
+
+[Unit]
+Description=Sync the lifeos notes every 15 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target

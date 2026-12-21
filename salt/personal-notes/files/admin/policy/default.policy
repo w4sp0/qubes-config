@@ -1,0 +1,16 @@
+## SPDX-FileCopyrightText: 2026 w4sp0
+##
+## SPDX-License-Identifier: AGPL-3.0-or-later
+
+## Do not modify this file, create a new policy with a lower number in the
+## file name instead. For example `30-user.policy`.
+
+## The Git server comes from the private pillar (qusal:personal-notes:git:
+## host, port, proxy). Without it, only the deny below is written.
+{% set git = salt['pillar.get']('qusal:' ~ sls_path ~ ':git', {}) -%}
+{% if git.get('host') and git.get('proxy') -%}
+qusal.ConnectTCP +{{ git['host'] }}+{{ git.get('port', 22) }} {{ sls_path }} @default allow target={{ git['proxy'] }}
+{% endif -%}
+qusal.ConnectTCP * {{ sls_path }} @anyvm deny
+
+## vim:ft=qrexecpolicy

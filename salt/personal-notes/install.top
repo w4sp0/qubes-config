@@ -1,0 +1,10 @@
+{#
+SPDX-FileCopyrightText: 2026 w4sp0
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+
+base:
+  'tpl-personal-dev':
+    - match: list
+    - personal-notes.install

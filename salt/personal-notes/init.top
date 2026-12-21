@@ -1,0 +1,14 @@
+{#
+SPDX-FileCopyrightText: 2026 w4sp0
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+
+base:
+  'dom0':
+    - match: nodegroup
+    - personal-notes.create
+  'tpl-personal-dev':
+    - personal-notes.install
+  'personal-notes':
+    - personal-notes.configure
