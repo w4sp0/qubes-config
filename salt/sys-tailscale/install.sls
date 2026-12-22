@@ -46,6 +46,22 @@ include:
   service.enabled:
     - name: tailscaled
 
+"{{ slsdotpath }}-enable-dns-watch":
+  service.enabled:
+    - name: qusal-tailscale-dns.path
+    - require:
+      - file: "{{ slsdotpath }}-systemd"
+
+"{{ slsdotpath }}-state-dirs":
+  file.directory:
+    - names:
+      - /var/lib/tailscale
+      - /var/cache/tailscale
+    - mode: '0700'
+    - user: root
+    - group: root
+    - makedirs: True
+
 "{{ slsdotpath }}-bind-dirs":
   file.managed:
     - name: /etc/qubes-bind-dirs.d/50-{{ slsdotpath }}.conf

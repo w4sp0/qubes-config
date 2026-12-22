@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch resolv.conf to keep the Qubes DNS forwarding current
+ConditionPathExists=/var/run/qubes-service/tailscale
+Before=tailscaled.service
+
+[Path]
+PathChanged=/etc/resolv.conf
+Unit=qusal-tailscale-dns.service
+
+[Install]
+WantedBy=paths.target

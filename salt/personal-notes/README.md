@@ -13,9 +13,9 @@ Personal notes (vimwiki) and tasks (Backlog.md) in Qubes OS.
 
 Creates the template `tpl-personal-notes` (from `debian-minimal`, with the
 editing tools of `dev.install-common`, vimwiki and no toolchains) and the
-qube `personal-notes`: blue, no network. The qube holds a full copy of the notes
-repository and synchronises it with the Git server through a Qrexec tunnel,
-every 15 minutes, with `lifeos-sync`.
+qube `personal-notes`: blue, no network. The qube holds a full copy of the
+notes repository and synchronises it with the Git server through a Qrexec
+tunnel, every 15 minutes, with `lifeos-sync`.
 
 ## Installation
 
@@ -129,6 +129,31 @@ EditorConfig keeps the style):
 *   `,ww`: the wiki index; `:VimwikiTOC` writes a table of contents.
 
 A capture or daily note left without any text is never saved.
+
+Tasks use [Backlog.md](https://github.com/MrLesk/Backlog.md), one binary in
+`~/.local/bin` of `personal-notes` (the qube has no network, and the
+template's proxy passes only package mirrors). Pinned: `v2.0.4`, asset
+`backlog-bun-linux-x64`, sha256
+`232d64e6c565550519974df9d54911111e71942e2cff60b956eb8f72eee0f642`
+(GitHub publishes the digest, no signature). In a disposable with network:
+
+```sh
+v=v2.0.4 f=backlog-bun-linux-x64
+h=232d64e6c565550519974df9d54911111e71942e2cff60b956eb8f72eee0f642
+curl -fL --proto =https -O \
+  https://github.com/MrLesk/Backlog.md/releases/download/$v/$f
+echo "$h  $f" | sha256sum -c && qvm-copy-to-vm personal-notes "$f"
+```
+
+In `personal-notes`:
+
+```sh
+install -m 0755 ~/QubesIncoming/*/backlog-bun-linux-x64 \
+  ~/.local/bin/backlog
+rm ~/QubesIncoming/*/backlog-bun-linux-x64
+```
+
+To upgrade, change the version and digest here, and repeat.
 
 A commit without a trusted signature blocks every sync until its key is
 trusted here. Do not edit the repository in the web interface: those commits
