@@ -22,6 +22,8 @@ include:
     - skip_suggestions: True
     - setopt: "install_weak_deps=False"
     - pkgs:
+      ## security
+      - openssl
       ## Provisioning
       - ansible
       - opentofu
