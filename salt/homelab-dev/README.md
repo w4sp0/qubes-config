@@ -90,10 +90,11 @@ _Default policy_:
     the disposables back to `homelab-dev`, with those as default targets.
 
 ```qrexecpolicy
-qusal.InstallBinary +terragrunt @tag:qusal-builder  tpl-homelab-dev allow user=root
-qusal.InstallBinary +terragrunt @anyvm              tpl-homelab-dev deny
-qubes.Filecopy * homelab-dev      disp-homelab-dev ask default_target=disp-homelab-dev
-qubes.Filecopy * disp-homelab-dev homelab-dev      ask default_target=homelab-dev
+qusal.InstallBinary +terragrunt  @tag:qusal-builder  tpl-homelab-dev allow user=root
+qusal.InstallBinary +kubeconform @tag:qusal-builder  tpl-homelab-dev allow user=root
+qusal.InstallBinary *            @anyvm              tpl-homelab-dev deny
+qubes.Filecopy * homelab-dev      @default ask default_target=disp-homelab-dev
+qubes.Filecopy * disp-homelab-dev @default ask default_target=homelab-dev
 ```
 
 The deny rules of `qusal.InstallBinary` are scoped to `tpl-homelab-dev`, so
