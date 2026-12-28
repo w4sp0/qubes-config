@@ -30,13 +30,7 @@ include:
 {%- for rule in rules %}
         qvm-firewall {{ qube }} add --before {{ loop.index }} {{ rule }}
 {%- endfor %}
-
-"{{ qube }}-netvm":
-  qvm.prefs:
-    - require:
-      - cmd: "{{ qube }}-firewall"
-    - name: {{ qube }}
-    - netvm: {{ netvm }}
+        qvm-prefs {{ qube }} netvm {{ netvm }}
 {% endfor %}
 
 {% endif -%}
