@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+## Do not modify this file, create a new policy with a lower number in the
+## file name instead. For example `30-user.policy`.
+qusal.SshAgent +{{ sls_path }} {{ sls_path }} @default ask target=sys-ssh-agent default_target=sys-ssh-agent
+qusal.SshAgent +{{ sls_path }} @anyvm         @anyvm   deny
+qusal.SshAgent *              {{ sls_path }} @anyvm   deny
+## vim:ft=qrexecpolicy
