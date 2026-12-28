@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 {% set agent = salt['pillar.get']('qusal:' ~ slsdotpath ~ ':agent', '') -%}
 
 ## The template provides the rest of the SSH configuration and the service.
-## Without hosts in the pillar, an existing configuration is not changed.
+## Without hosts or agent in the pillar, their configuration is removed.
 {% if hosts -%}
 "{{ slsdotpath }}-ssh-config":
   file.managed:
@@ -25,6 +25,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     - mode: '0600'
     - dir_mode: '0700'
     - makedirs: True
+{% else -%}
+"{{ slsdotpath }}-ssh-config-absent":
+  file.absent:
+    - name: /home/user/.ssh/config.d/homelab.conf
 {% endif %}
 
 {% for name, host in hosts.items() if host.get('host_key') %}
@@ -55,6 +59,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 "{{ slsdotpath }}-ssh-agent-forwarder":
   service.running:
     - name: qusal-ssh-agent-forwarder@{{ agent }}.service
+{% else -%}
+"{{ slsdotpath }}-rc.local-absent":
+  file.absent:
+    - name: /rw/config/rc.local.d/50-{{ slsdotpath }}.rc
 {% endif %}
 
 {% endif -%}

@@ -22,4 +22,11 @@ qusal.InstallBinary +kubeconform @anyvm              @anyvm              deny
 qusal.InstallBinary +kubectx     @anyvm              @anyvm              deny
 qusal.InstallBinary +kubens      @anyvm              @anyvm              deny
 qusal.InstallBinary +mcli        @anyvm              @anyvm              deny
+
+## Only the agent in the pillar qusal:homelab-ops:agent, or none without it.
+{% set agent = salt['pillar.get']('qusal:' ~ sls_path ~ ':agent', '') -%}
+{% if agent -%}
+qusal.SshAgent +{{ agent }} {{ sls_path }} @default ask target=sys-ssh-agent default_target=sys-ssh-agent
+{% endif -%}
+qusal.SshAgent * {{ sls_path }} @anyvm deny
 ## vim:ft=qrexecpolicy

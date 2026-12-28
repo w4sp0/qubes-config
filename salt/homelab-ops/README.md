@@ -78,6 +78,9 @@ qusal.InstallBinary +talosctl @tag:qusal-builder  tpl-homelab-ops allow user=roo
 qusal.InstallBinary +talosctl @anyvm              @anyvm          deny
 ```
 
+`homelab-ops` may ask for one agent of sys-ssh-agent, the one set in the
+pillar (see [Git over SSH](#git-over-ssh)), and for none without it.
+
 ## Usage
 
 Clone the homelab repository through [sys-git](../sys-git/README.md) and
@@ -122,7 +125,8 @@ state `homelab-ops.create`.
 
 The state `homelab-ops.configure` sets the SSH hosts and starts the forwarder
 of the [agent](../sys-ssh-agent/README.md#client) at boot. Without `hosts` or
-`agent` in the pillar, that part is not changed. The options `hostname`,
+`agent` in the pillar, that part is removed. It is not needed to pull from
+sys-git. The options `hostname`,
 `user` and `host_key` are optional, but SSH refuses hosts without a known key:
 
 ```yaml
@@ -135,7 +139,8 @@ qusal:
 ```
 
 The pillar must target `homelab-ops` for this, in addition to `dom0` for the
-firewall. The state replaces `~/.ssh/config.d/homelab.conf`.
+firewall. The state replaces `~/.ssh/config.d/homelab.conf`. After a change of
+`agent`, apply `homelab-ops.create` too, for the policy, and restart the qube.
 
 ### Credentials
 
