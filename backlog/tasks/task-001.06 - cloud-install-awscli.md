@@ -16,7 +16,7 @@ dependencies:
 references:
   - salt/cloud/install.sls
   - salt/utils/macros/install-binary.sls
-  - salt/slack/binaries.jinja
+  - salt/discord/binaries.jinja
 modified_files:
   - salt/cloud/install.sls
   - salt/cloud/README.md
