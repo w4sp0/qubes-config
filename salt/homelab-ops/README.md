@@ -44,6 +44,7 @@ sudo qubesctl --targets=tpl-homelab-ops state.apply
 sudo qubesctl top.disable homelab-ops
 sudo qubesctl state.apply homelab-ops.install-binary
 sudo qubesctl state.apply homelab-ops.firewall
+sudo qubesctl --skip-dom0 --targets=homelab-ops state.apply homelab-ops.configure
 ```
 
 *   State:
@@ -55,6 +56,7 @@ sudo qubesctl state.apply homelab-ops.create
 sudo qubesctl --skip-dom0 --targets=tpl-homelab-ops state.apply homelab-ops.install
 sudo qubesctl state.apply homelab-ops.install-binary
 sudo qubesctl state.apply homelab-ops.firewall
+sudo qubesctl --skip-dom0 --targets=homelab-ops state.apply homelab-ops.configure
 ```
 
 <!-- pkg:end:post-install -->
@@ -118,16 +120,22 @@ state `homelab-ops.create`.
 
 ### Git over SSH
 
-This formula does not manage the SSH configuration of the qube. If the Git
-server is reached with SSH, set these by hand, and again after the qube is
-created anew:
+The state `homelab-ops.configure` sets the SSH hosts and starts the forwarder
+of the [agent](../sys-ssh-agent/README.md#client) at boot. Without `hosts` or
+`agent` in the pillar, that part is not changed. The options `hostname`,
+`user` and `host_key` are optional, but SSH refuses hosts without a known key:
 
-*   The host in `~/.ssh/config.d`, with `ProxyCommand none`, as the
-    service `qusal-proxy-client` otherwise sends SSH through
-    `qusal.ConnectTCP`.
-*   The agent, as described in
-    [sys-ssh-agent](../sys-ssh-agent/README.md#client).
-*   The host key in `~/.ssh/known_hosts.d`.
+```yaml
+qusal:
+  homelab-ops:
+    agent: example-agent
+    hosts:
+      git.example.com:
+        host_key: ssh-ed25519 AAAA...
+```
+
+The pillar must target `homelab-ops` for this, in addition to `dom0` for the
+firewall. The state replaces `~/.ssh/config.d/homelab.conf`.
 
 ### Credentials
 

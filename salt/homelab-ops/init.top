@@ -10,3 +10,5 @@ base:
     - homelab-ops.create
   'tpl-homelab-ops':
     - homelab-ops.install
+  'homelab-ops':
+    - homelab-ops.configure

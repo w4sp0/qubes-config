@@ -91,6 +91,7 @@ if test "$1" = "1"; then
   qubesctl --skip-dom0 --targets=tpl-homelab-ops state.apply homelab-ops.install
   qubesctl state.apply homelab-ops.install-binary
   qubesctl state.apply homelab-ops.firewall
+  qubesctl --skip-dom0 --targets=homelab-ops state.apply homelab-ops.configure
 elif test "$1" = "2"; then
   ## Upgrade
   true
