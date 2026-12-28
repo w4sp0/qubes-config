@@ -7,6 +7,7 @@ Development environment in Qubes OS.
 *   [Description](#description)
 *   [Installation](#installation)
 *   [Access Control](#access-control)
+    *   [Remotes from the pillar](#remotes-from-the-pillar)
 *   [Usage](#usage)
 
 ## Description
@@ -141,6 +142,39 @@ any other host or via any other qube:
 qusal.ConnectTCP +github.com+22 dev @default allow target=disp-sys-net
 qusal.ConnectTCP *              dev @anyvm   deny
 ```
+
+### Remotes from the pillar
+
+Instead of writing the rules and the SSH configuration by hand, describe the
+Git servers in the pillar, per qube. This works for every qube that is based
+on this formula, such as `homelab-dev`:
+
+```yaml
+qusal:
+  dev:
+    remotes:
+      dev:
+        forgejo:
+          host: git.example.org
+          proxy: sys-tailscale
+          agent: personal-dev
+          host_key: ssh-ed25519 AAAA...
+```
+
+`proxy` is the qube that connects to the server. Optional are `port` (22),
+`user` (`git`), `agent`, an agent of
+[sys-ssh-agent](../sys-ssh-agent/README.md), and `host_key`. Dom0 and the
+qubes listed must both get the pillar. Then apply:
+
+```sh
+sudo qubesctl state.apply dev.remotes-policy
+sudo qubesctl --skip-dom0 --targets=dev state.apply dev.configure-remotes
+```
+
+The first state writes `45-dev-remotes.policy`, the second
+`~/.ssh/config.d/NAME.conf` and the host key. The service that forwards the
+agent is not enabled here, see
+[sys-ssh-agent](../sys-ssh-agent/README.md#enable-and-start-the-service).
 
 ## Usage
 

@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+## Do not modify this file, create a new policy with a lower number in the
+## file name instead. For example `30-user.policy`.
+## Managed by Salt, the remotes come from the pillar qusal:dev:remotes.
+{% for qube, remotes in salt['pillar.get']('qusal:dev:remotes', {}).items() -%}
+{% for remote in remotes.values() -%}
+qusal.ConnectTCP +{{ remote['host'] }}+{{ remote.get('port', 22) }} {{ qube }} @default allow target={{ remote['proxy'] }}
+{% endfor -%}
+{% endfor -%}
+## vim:ft=qrexecpolicy

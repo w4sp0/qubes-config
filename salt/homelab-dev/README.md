@@ -113,12 +113,13 @@ they do not shadow the rules of `homelab-ops`, which pins `terragrunt` too.
     tofu fmt -check -recursive
     terragrunt hcl fmt --check
     yamllint .
-    shellcheck kubernetes/ha-k8s/bootstrap/*.sh kubernetes/ha-k8s/scripts/*.sh
-    hadolint osint-worker/Containerfile
+    shellcheck scripts/*.sh
     codespell
     ```
 
-    Commit (signed through sys-pgp) and push to sys-git.
+    Commit (signed through sys-pgp), and push to Forgejo and sys-git. The
+    access to Forgejo is described in
+    [dev](../dev/README.md#remotes-from-the-pillar).
 
 2.  In `disp-homelab-dev`, run the checks that download something. Get the
     code from sys-git, or with `qvm-copy` from `homelab-dev` for changes
@@ -126,11 +127,8 @@ they do not shadow the rules of `homelab-ops`, which pins `terragrunt` too.
 
     ```sh
     git clone qrexec://@default/homelab
-    cd homelab/ha-k8s-proxmox/terraform/kubernetes
-    tofu init -backend=false
-    tofu validate
-    cd ~/homelab/kubernetes/ha-k8s
-    kubectl kustomize bootstrap/argocd | kubeconform -strict -summary
+    cd homelab
+    kubeconform -strict -summary -ignore-missing-schemas k8s/llama-server k8s/osint
     ```
 
     Copy results that belong in the repository, such as an updated
@@ -138,9 +136,8 @@ they do not shadow the rules of `homelab-ops`, which pins `terragrunt` too.
     `homelab-dev`. Everything else is discarded when the disposable shuts
     down.
 
-3.  In `homelab-ops`, pull and apply. Argo CD applies changes under
-    `kubernetes/ha-k8s/` from Git, so most cluster changes need no step in
-    `homelab-ops` at all.
+3.  In `homelab-ops`, pull and apply. Argo CD deploys the apps in `k8s/` from
+    Forgejo, so they need no step in `homelab-ops`.
 
 Never copy a kubeconfig, a talosconfig or any token to `homelab-dev` or its
 disposables.
