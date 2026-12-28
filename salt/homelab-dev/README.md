@@ -33,7 +33,8 @@ addresses only and drops private, link-local and tailnet ranges, so it
 cannot reach the homelab management plane.
 
 The cluster is operated from the [homelab-ops](../homelab-ops/README.md)
-formula, the only one with credentials.
+formula, the only one with cluster credentials. The hosts are administered
+from [homelab-admin](../homelab-admin/README.md).
 
 ## Installation
 

@@ -10,6 +10,7 @@ SSH administration of the homelab hosts.
 *   [Usage](#usage)
     *   [Pillar](#pillar)
     *   [Key](#key)
+    *   [Replace a key](#replace-a-key)
 
 ## Description
 
@@ -96,3 +97,23 @@ Create the key in `sys-ssh-agent`, and add the public key to the hosts:
 mkdir -m 0700 -p -- ~/.ssh/identities.d/homelab-admin
 ssh-keygen -t ed25519 -C homelab-admin -f ~/.ssh/identities.d/homelab-admin/id_ed25519
 ```
+
+The key exists only in `sys-ssh-agent`. Include that qube in your backups, or
+you lose this access to all hosts together with the qube.
+
+### Replace a key
+
+Keep the old key on the hosts until the new one works, so that you do not lock
+yourself out:
+
+1.  Add the new public key to each host, next to the old one.
+2.  In `homelab-admin`, verify that the agent holds only the new key, and log
+    in to each host:
+
+    ```sh
+    ssh-add -l
+    ssh -o BatchMode=yes HOST true
+    ```
+
+3.  Keep a session to the host open, remove the old public key from it, and
+    log in again from a second terminal before you close the session.

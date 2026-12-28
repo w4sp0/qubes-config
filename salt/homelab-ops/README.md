@@ -8,6 +8,9 @@ Homelab operations environment.
 *   [Installation](#installation)
 *   [Access Control](#access-control)
 *   [Usage](#usage)
+    *   [Related qubes](#related-qubes)
+    *   [Firewall](#firewall)
+    *   [Git over SSH](#git-over-ssh)
     *   [Credentials](#credentials)
     *   [Update the binaries](#update-the-binaries)
 
@@ -85,6 +88,46 @@ Commander):
 ```sh
 mcli alias set silo http://10.0.0.201:9000 "$SILO_ROOT_USER" "$SILO_ROOT_PASSWORD"
 ```
+
+### Related qubes
+
+This qube runs third-party tools, so it does not hold the key for logins as
+administrator to the hosts:
+
+*   Administrator logins: [homelab-admin](../homelab-admin/README.md).
+*   Web interfaces: [homelab-browser](../homelab-browser/README.md).
+*   Edits to the homelab repository: [homelab-dev](../homelab-dev/README.md).
+
+### Firewall
+
+The pillar replaces the default rules, which allow ICMP and HTTPS. DNS and the
+final `drop` are added by the state. Do not allow SSH to hosts that are
+administered from `homelab-admin`:
+
+```yaml
+qusal:
+  homelab-ops:
+    firewall:
+      - accept proto=icmp
+      - accept proto=tcp dstports=443
+      - accept proto=tcp dsthost=192.0.2.0/24 dstports=6443
+```
+
+Apply `homelab-ops.firewall` again after each change. It also applies the
+state `homelab-ops.create`.
+
+### Git over SSH
+
+This formula does not manage the SSH configuration of the qube. If the Git
+server is reached with SSH, set these by hand, and again after the qube is
+created anew:
+
+*   The host in `~/.ssh/config.d`, with `ProxyCommand none`, as the
+    service `qusal-proxy-client` otherwise sends SSH through
+    `qusal.ConnectTCP`.
+*   The agent, as described in
+    [sys-ssh-agent](../sys-ssh-agent/README.md#client).
+*   The host key in `~/.ssh/known_hosts.d`.
 
 ### Credentials
 
