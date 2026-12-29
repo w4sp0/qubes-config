@@ -1,285 +1,268 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 
 # SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""rts: StarCraft II-style control groups and camera locations for i3 (Qubes dom0).
+"""Terminals, windows and projects for i3 in dom0.
 
-usage: rts select N | set N | add N | steal N | addsteal N | tab [-1]
-           cam K | camsave K | movecam K | idle | clear N... | titles
-           list | show   (print groups / pop them up via notify-send)
-Groups are hidden i3 marks "_g<N>_<con_id>", so one window can sit in many groups.
+usage: rts term                      choose a qube, open a floating terminal
+       rts jump                      choose a window and go to it
+       rts pad NAME QUBE COMMAND...  show or hide one window of QUBE
+       rts project WS QUBE SHELL [browser|term QUBE]
+           Build workspace WS, or put it back in order: an editor in QUBE on
+           the left, and on the right tabs with a shell in SHELL and a
+           browser or terminal. Open windows are used again.
 """
-import json, os, re, subprocess, sys
 
-STATE = os.path.expanduser("~/.cache/rts/state.json")
-GROUP = re.compile(r"^_g(\d+)_")
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+import qubesadmin
+
+MENU = [
+    "dmenu", "-i", "-l", "25", "-nb", "#1a1a1a", "-nf", "#e8e8e8",
+    "-sb", "#d97b2a", "-sf", "#0f0f0f",
+]
 PAD_SIZE = "resize set 1200 700, move position center"
-INDEX = {}
+NEW_DISPOSABLE = "new disposable"
+BROWSERS = ("chromium", "chromium-browser", "google-chrome", "firefox")
+WAIT_SECONDS = 60
 
 
-def i3(*cmds):
-    if cmds:
-        subprocess.run(["i3-msg", "-q", "; ".join(cmds)], check=False)
-
-
-def query(kind):
-    out = subprocess.run(["i3-msg", "-t", kind], capture_output=True, text=True, check=True)
-    return json.loads(out.stdout)
+def i3(command):
+    """Run i3 commands."""
+    subprocess.run(["i3-msg", "-q", command], check=False)
 
 
 def windows():
-    out = []
+    """Return every window as a dictionary, scratchpad included."""
+    tree = subprocess.run(
+        ["i3-msg", "-t", "get_tree"], stdout=subprocess.PIPE, check=True
+    )
+    found = []
 
-    def walk(n, ws, sp):
-        if n.get("type") == "workspace":
-            ws = n.get("name")
-        sp = sp or n.get("scratchpad_state", "none") != "none"
-        if n.get("window") is not None and ws:
-            n["_sp"] = sp
-            n["_hidden"] = ws.startswith("__")
-            out.append((n, ws))
-        for c in n.get("nodes", []) + n.get("floating_nodes", []):
-            walk(c, ws, sp)
+    def walk(node, workspace, pad):
+        if node["type"] == "workspace":
+            workspace = node["name"]
+        pad = pad or node.get("scratchpad_state", "none") != "none"
+        if node.get("window") and workspace:
+            props = node.get("window_properties") or {}
+            qube, _, cls = props.get("class", "").rpartition(":")
+            found.append({
+                "id": node["id"],
+                "qube": qube or "dom0",
+                "class": cls.lower(),
+                "instance": props.get("instance", "").rpartition(":")[2],
+                "title": node.get("name") or "",
+                "workspace": workspace,
+                "focused": node["focused"],
+                "pad": pad,
+                "hidden": workspace.startswith("__"),
+                "floating": "_on" in node.get("floating", ""),
+            })
+        for child in node["nodes"] + node["floating_nodes"]:
+            walk(child, workspace, pad)
 
-    walk(query("get_tree"), None, False)
-    INDEX.clear()
-    INDEX.update({c["id"]: c for c, _ in out})
-    return out
-
-
-def groups_of(con):
-    return {int(m.group(1)) for m in map(GROUP.match, con.get("marks", [])) if m}
-
-
-def members(wins, n):
-    return [c for c, _ in wins if n in groups_of(c)]
-
-
-def focused(wins):
-    return next((c for c, _ in wins if c.get("focused")), None)
-
-
-def load():
-    try:
-        with open(STATE) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
+    walk(json.loads(tree.stdout), None, False)
+    return found
 
 
-def save(st):
-    os.makedirs(os.path.dirname(STATE), exist_ok=True)
-    with open(STATE, "w") as f:
-        json.dump(st, f)
-
-
-def focus(con_id):
-    c = INDEX.get(con_id)
-    if c and c.get("_hidden"):
-        i3(f'[con_id={con_id}] scratchpad show')
+def start(qube, command):
+    """Run a command in a qube, a new disposable or dom0."""
+    if qube == "dom0":
+        command = ["sh", "-c", command]
+    elif qube.startswith("--dispvm="):
+        command = ["qvm-run", "-q", qube, "--", command]
     else:
-        i3(f'[con_id={con_id}] focus')
-
-def remember(n, con_id):
-    st = load()
-    st.setdefault("last", {})[str(n)] = con_id
-    st["group"] = n
-    save(st)
+        command = ["qvm-run", "-q", "-a", "--", qube, command]
+    ## It keeps running after this script.
+    # pylint: disable-next=consider-using-with
+    subprocess.Popen(command, start_new_session=True)
 
 
-def cycle(cons, cur, step):
-    if not cons:
-        return None
-    ids = [c["id"] for c in cons]
-    i = ids.index(cur["id"]) if cur and cur["id"] in ids else (-1 if step > 0 else 0)
-    target = ids[(i + step) % len(ids)]
-    focus(target)
-    return target
-
-
-def titles():
-    cmds = []
-    for c, _ in windows():
-        gs = sorted(groups_of(c))
-        label = " ".join("0" if g == 10 else str(g) for g in gs)
-        fmt = f"[{label}] %title" if gs else "%title"
-        cmds.append(f'[con_id={c["id"]}] title_format "{fmt}"')
-    i3(*cmds)
-
-
-def cmd_set(n, add=False, steal=False):
-    wins = windows()
-    f = focused(wins)
-    if not f:
-        return
-    cmds = []
-    if steal:
-        cmds += [f"unmark {m}" for m in f.get("marks", []) if GROUP.match(m)]
-    if not add:
-        for c, _ in wins:
-            cmds += [f"unmark {m}" for m in c.get("marks", []) if m.startswith(f"_g{n}_")]
-    cmds.append(f'[con_id={f["id"]}] mark --add _g{n}_{f["id"]}')
-    i3(*cmds)
-    remember(n, f["id"])
-    titles()
-
-
-def cmd_select(n):
-    mem = members(windows(), n)
-    if not mem:
-        return
-    last = load().get("last", {}).get(str(n))
-    target = next((c for c in mem if c["id"] == last), mem[0])
-    if target.get("focused") and target.get("_sp"):
-        i3(f'[con_id={target["id"]}] move scratchpad')
-        return
-    focus(target["id"])
-    remember(n, target["id"])
-
-
-def cmd_tab(step):
-    wins = windows()
-    f = focused(wins)
-    if not f:
-        return
-    gs = groups_of(f)
-    n = load().get("group")
-    if n not in gs:
-        n = min(gs) if gs else None
-    if n is None:
-        return
-    target = cycle(members(wins, n), f, step)
-    if target:
-        remember(n, target)
-
-
-def current_ws():
-    return next(w["name"] for w in query("get_workspaces") if w["focused"])
-
-
-def cmd_camsave(k):
-    st = load()
-    f = focused(windows())
-    st.setdefault("cams", {})[str(k)] = {"ws": current_ws(), "con": f["id"] if f else None}
-    save(st)
-
-
-def cmd_cam(k):
-    cam = load().get("cams", {}).get(str(k))
-    if not cam:
-        return
-    i3(f'workspace --no-auto-back-and-forth {json.dumps(cam["ws"])}')
-    if cam.get("con") and any(c["id"] == cam["con"] for c, _ in windows()):
-        focus(cam["con"])
-
-
-def cmd_movecam(k):
-    cam = load().get("cams", {}).get(str(k))
-    if cam:
-        i3(f'move --no-auto-back-and-forth container to workspace {json.dumps(cam["ws"])}')
-
-
-def cmd_idle():
-    wins = windows()
-    cycle([c for c, _ in wins if not groups_of(c)], focused(wins), 1)
-
-
-def cmd_clear(ns):
-    cmds = []
-    for c, _ in windows():
-        cmds += [f"unmark {m}" for m in c.get("marks", [])
-                 if GROUP.match(m) and int(GROUP.match(m).group(1)) in ns]
-    i3(*cmds)
-    titles()
-
-
-def describe():
-    """One line per group: '1  [otee-dev] vim | [otee-dev] bash'."""
-    groups = {}
-    for c, ws in windows():
-        props = c.get("window_properties") or {}
-        title = (props.get("title") or c.get("name") or "?")[:40]
-        for g in groups_of(c):
-            groups.setdefault(g, []).append(f"{title} (ws {ws})")
-    if not groups:
-        return "no control groups"
-    key = lambda g: 10 if g == 0 else g
-    return "\n".join(f"{0 if g == 10 else g}  " + "  |  ".join(groups[g]) for g in sorted(groups, key=key))
-
-
-def cmd_show():
-    text = describe()
-    try:
-        subprocess.run(["notify-send", "-t", "5000", "Control groups", text], check=True)
-    except (OSError, subprocess.CalledProcessError):
-        print(text)
-
-def find_pad(wins, name, qube):
-    name, qube = name.lower(), qube.lower()
-    for c, _ in wins:
-        p = c.get("window_properties") or {}
-        prefix, _, cls = (p.get("class") or "").lower().rpartition(":")
-        inst = (p.get("instance") or "").lower().rpartition(":")[2]
-        if prefix != ("" if qube == "dom0" else qube):
-            continue
-        if name in (inst, cls) or inst == f"scratch-{name}":
-            return c
+def wait_for(find):
+    """Return the window that 'find' returns, once it is there."""
+    end = time.monotonic() + WAIT_SECONDS
+    while time.monotonic() < end:
+        window = find()
+        if window:
+            return window
+        time.sleep(0.25)
     return None
 
-def cmd_pad(name, qube, cmd):
-    import time
-    wins = windows()
-    c = find_pad(wins, name, qube)
-    if c is None:
-        if qube == "dom0":
-            subprocess.Popen(["sh", "-c", cmd], start_new_session=True)
-        else:
-            subprocess.Popen(["qvm-run", "-q", "-a", qube, cmd], start_new_session=True)
-        for _ in range(240):
-            time.sleep(0.25)
-            c = find_pad(windows(), name, qube)
-            if c:
-                break
-        else:
-            return
-        i3(f'[con_id={c["id"]}] move scratchpad, scratchpad show, {PAD_SIZE}')
-    elif c["_hidden"]:
-        i3(f'[con_id={c["id"]}] scratchpad show, move position center')
-    elif c["_sp"]:
-        if c.get("focused"):
-            i3(f'[con_id={c["id"]}] move scratchpad')
-        else:
-            i3(f'[con_id={c["id"]}] focus')
-    else:
-        i3(f'[con_id={c["id"]}] move scratchpad, scratchpad show, {PAD_SIZE}')
 
+def choose(prompt, choices):
+    """Let the user choose a key of a dictionary, return its value."""
+    result = subprocess.run(
+        [*MENU, "-p", prompt], input="\n".join(choices), text=True,
+        stdout=subprocess.PIPE, check=False,
+    )
+    return choices.get(result.stdout.rstrip("\n"))
+
+
+def term():
+    """Open a floating terminal in a qube. The config makes it float."""
+    app = qubesadmin.Qubes()
+    qubes = []
+    for line in app.qubesd_call("dom0", "admin.vm.List").decode().split("\n"):
+        name, *fields = line.split(" ")
+        info = dict(field.split("=", 1) for field in fields)
+        if name and info["class"] != "RemoteVM":
+            order = (
+                info["state"] != "Running",
+                info["class"] == "TemplateVM",
+                name,
+            )
+            qubes.append((order, name))
+    names = [name for _, name in sorted(qubes)]
+    names.insert(sum(not order[0] for order, _ in qubes), NEW_DISPOSABLE)
+    qube = choose("terminal", {name: name for name in names})
+    if qube == NEW_DISPOSABLE:
+        qube = "--dispvm"
+        if app.default_dispvm:
+            qube = f"--dispvm={app.default_dispvm}"
+    if qube:
+        start(qube, "xterm -name quick-term")
+
+
+def focus(window):
+    """Go to a window, also when it is hidden."""
+    if window["hidden"]:
+        i3(f"[con_id={window['id']}] scratchpad show")
+    else:
+        i3(f"[con_id={window['id']}] focus")
+
+
+def jump():
+    """Go to a window. Its title comes from a qube, so clean it."""
+    choices = {}
+    for window in windows():
+        if window["focused"]:
+            continue
+        place = "-" if window["hidden"] else window["workspace"]
+        title = re.sub(r"[^ -~]", "_", window["title"])[:120]
+        line = f"{place:>2}  {window['qube']}  {title}"
+        while line in choices:
+            line += " +"
+        choices[line] = window
+    window = choose("window", choices)
+    if window:
+        focus(window)
+
+
+def toggle_pad(name, qube, command):
+    """Show or hide a window that belongs to no workspace."""
+    def find():
+        for window in windows():
+            if window["qube"] == qube and (
+                name in (window["instance"].lower(), window["class"])
+                or window["instance"] == f"scratch-{name}"
+            ):
+                return window
+        return None
+
+    window = find()
+    if not window:
+        start(qube, command)
+        window = wait_for(find)
+        if not window:
+            return
+    con = f"[con_id={window['id']}]"
+    if window["hidden"]:
+        i3(f"{con} scratchpad show, move position center")
+    elif not window["pad"]:
+        i3(f"{con} move scratchpad, scratchpad show, {PAD_SIZE}")
+    elif window["focused"]:
+        i3(f"{con} move scratchpad")
+    else:
+        i3(f"{con} focus")
+
+
+def get_window(qube, instance, classes, command):
+    """Return an open window of a project, or start it.
+
+    The shell can run in a new disposable, so its name alone identifies it.
+    """
+    def find():
+        for window in windows():
+            if instance and window["instance"] == instance:
+                return window
+            if classes and window["qube"] == qube and not window["floating"] \
+                    and window["class"] in classes:
+                return window
+        return None
+
+    window = find()
+    if not window:
+        start(qube, command)
+        window = wait_for(find)
+    return window
+
+
+def project(workspace, qube, shell, kind=None, other=None):
+    """Build a workspace for a project."""
+    i3(f"workspace --no-auto-back-and-forth number {workspace}")
+    move = "move --no-auto-back-and-forth container to workspace number"
+
+    def terminal(role, target):
+        name = f"{role}-{qube}"
+        return get_window(
+            target, name, (),
+            f"xterm -name {name} -e tmux new-session -A -s {role}",
+        )
+
+    app = qubesadmin.Qubes()
+    if shell in app.domains and app.domains[shell].klass != "DispVM" \
+            and getattr(app.domains[shell], "template_for_dispvms", False):
+        shell = f"--dispvm={shell}"
+
+    editor = terminal("edit", qube)
+    tabs = [terminal("shell", shell)]
+    if kind == "browser":
+        tabs.append(get_window(
+            other, None, BROWSERS, os.environ.get("BROWSER_CMD", "chromium")
+        ))
+    elif kind == "term":
+        tabs.append(terminal("ops", other))
+    tabs = [window for window in tabs if window]
+
+    ## Take them all out first, so that the order is always the same.
+    ordered = [window for window in [editor, *tabs] if window]
+    for window in ordered:
+        i3(f"[con_id={window['id']}] floating disable, "
+           f"{move.replace(' number', '')} build")
+    for window in ordered:
+        i3(f"[con_id={window['id']}] {move} {workspace}")
+        if tabs and window is tabs[0]:
+            i3(f"[con_id={window['id']}] split vertical, layout tabbed, "
+               f"mark --add _tabs{workspace}")
+        elif window in tabs:
+            i3(f"[con_id={window['id']}] "
+               f"move container to mark _tabs{workspace}")
+    i3(f"unmark _tabs{workspace}")
+    i3(f"workspace --no-auto-back-and-forth number {workspace}")
+    if tabs:
+        i3(f"[con_id={tabs[0]['id']}] focus")
+    if editor:
+        i3(f"[con_id={editor['id']}] resize set width 60 ppt, focus")
 
 
 def main(argv):
-    if not argv:
-        sys.exit(__doc__)
-    if argv[0] == "pad":
-        if len(argv) < 4:
-            sys.exit(__doc__)
-        cmd_pad(argv[1], argv[2], " ".join(argv[3:]))
-        return
-    cmd, args = argv[0], [int(a) for a in argv[1:]]
-    if cmd == "select":     cmd_select(args[0])
-    elif cmd == "set":      cmd_set(args[0])
-    elif cmd == "add":      cmd_set(args[0], add=True)
-    elif cmd == "steal":    cmd_set(args[0], steal=True)
-    elif cmd == "addsteal": cmd_set(args[0], add=True, steal=True)
-    elif cmd == "tab":      cmd_tab(args[0] if args else 1)
-    elif cmd == "cam":      cmd_cam(args[0])
-    elif cmd == "camsave":  cmd_camsave(args[0])
-    elif cmd == "movecam":  cmd_movecam(args[0])
-    elif cmd == "idle":     cmd_idle()
-    elif cmd == "clear":    cmd_clear(set(args))
-    elif cmd == "titles":   titles()
-    elif cmd == "list":     print(describe())
-    elif cmd == "show":     cmd_show()
+    """Run the command that the user asked for."""
+    command, args = (argv[0], argv[1:]) if argv else ("", [])
+    if command == "term" and not args:
+        term()
+    elif command == "jump" and not args:
+        jump()
+    elif command == "pad" and len(args) >= 3:
+        toggle_pad(args[0], args[1], " ".join(args[2:]))
+    elif command == "project" and len(args) in (3, 5):
+        project(*args)
     else:
         sys.exit(__doc__)
 
