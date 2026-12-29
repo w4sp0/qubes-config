@@ -72,9 +72,9 @@ prefs:
 - netvm: {{ dvm_netvm }}
 {%- endif %}
 - audiovm: ""
-- vcpus: 1
-- memory: 400
-- maxmem: 600
+- vcpus: 4
+- memory: 1000
+- maxmem: 6000
 - autostart: False
 - template_for_dispvms: True
 - include_in_backups: False

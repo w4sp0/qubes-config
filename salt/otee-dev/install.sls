@@ -9,6 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 include:
   - dev.install-common
+  - dev.install-devrun
   - dev.install-c-tools
   - dev.install-rust-tools
   - dev.install-go-tools
