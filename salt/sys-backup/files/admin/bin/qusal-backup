@@ -1,0 +1,329 @@
+#!/usr/bin/python3
+
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Back up qubes through sys-backup and verify the result.
+
+The scope is every qube with include_in_backups, and the home of dom0.
+A running qube is saved as it was before it was started. With --restart, or
+--night, running qubes are shut down and started again first.
+"""
+
+import argparse
+import datetime
+import fcntl
+import grp
+import os
+import pwd
+import re
+import signal
+import subprocess
+import sys
+import time
+
+import qubesadmin
+import qubesadmin.exc
+
+BACKUP_QUBE = "sys-backup"
+REMOTE = "qusal-backup-remote"
+## The backup needs these to reach the server.
+KEEP_RUNNING = (BACKUP_QUBE, "sys-tailscale", "sys-ssh-agent")
+PASSPHRASE = "/etc/qusal-backup/passphrase"
+STATE = "/var/lib/qusal-backup/last-verified"
+LOCK = "/run/qusal-backup.lock"
+NAME = r"qubes-backup-\d{4}-\d{2}-\d{2}T\d{6}"
+
+NIGHT_HOURS = range(1, 6)
+WARN_SECONDS = 300
+SHUTDOWN_SECONDS = 180
+CONNECT_SECONDS = 600
+RETRY_SECONDS = 20
+MAX_AGE_DAYS = 5
+
+
+class BackupError(Exception):
+    """The backup cannot continue."""
+
+
+def log(message):
+    """Write a line to the journal or terminal."""
+    print(message, flush=True)
+
+
+def notify(summary, body, urgency="critical"):
+    """Show a notification to the user of the dom0 desktop."""
+    log(f"{summary}: {body}")
+    try:
+        user = pwd.getpwnam(grp.getgrnam("qubes").gr_mem[0])
+        bus = f"unix:path=/run/user/{user.pw_uid}/bus"
+        subprocess.run(
+            ["runuser", "-u", user.pw_name, "--", "env",
+             f"DBUS_SESSION_BUS_ADDRESS={bus}", "notify-send",
+             "--app-name=qusal-backup", f"--urgency={urgency}",
+             "--", summary, body],
+            check=True, timeout=20, stdin=subprocess.DEVNULL,
+            capture_output=True,
+        )
+    except (KeyError, IndexError, OSError, subprocess.SubprocessError) as err:
+        log(f"No notification shown: {err}")
+
+
+def get_scope(app):
+    """Return the qubes that are backed up, dom0 included."""
+    return [
+        vm for vm in app.domains
+        if vm.klass != "RemoteVM" and vm.include_in_backups
+    ]
+
+
+def to_restart(scope):
+    """Return the running qubes whose saved state is old."""
+    return [
+        vm for vm in scope
+        if vm.klass in ("AppVM", "StandaloneVM")
+        and vm.name not in KEEP_RUNNING
+        and not vm.provides_network
+        and vm.is_running()
+    ]
+
+
+def is_night():
+    """Return whether nobody is expected to work now."""
+    return datetime.datetime.now().hour in NIGHT_HOURS
+
+
+def restart(qubes):
+    """Shut down and start the qubes. Return those that did not stop."""
+    waiting = []
+    problems = []
+    stopped = []
+    try:
+        for vm in qubes:
+            try:
+                ## Without waiting: qubesd would kill it after a timeout.
+                vm.shutdown()
+                waiting.append(vm)
+            except qubesadmin.exc.QubesException as err:
+                problems.append(vm.name)
+                log(f"{vm.name} was not shut down: {err}")
+        end = time.monotonic() + SHUTDOWN_SECONDS
+        while waiting and time.monotonic() < end:
+            time.sleep(1)
+            for vm in [vm for vm in waiting if not vm.is_running()]:
+                waiting.remove(vm)
+                stopped.append(vm)
+        for vm in waiting:
+            problems.append(vm.name)
+            log(f"{vm.name} is still running, it was not killed")
+    finally:
+        ## Also those that stopped since the last look.
+        stopped += [vm for vm in waiting if not vm.is_running()]
+        for vm in stopped:
+            try:
+                if not vm.is_running():
+                    vm.start()
+                log(f"{vm.name} was restarted")
+            except qubesadmin.exc.QubesException as err:
+                problems.append(vm.name)
+                log(f"{vm.name} did not start: {err}")
+    return problems
+
+
+def list_backups(qube):
+    """Return the names of the backups on the server."""
+    try:
+        output, _ = qube.run(f"{REMOTE} list")
+    except (subprocess.CalledProcessError,
+            qubesadmin.exc.QubesException) as err:
+        raise BackupError("The backup server does not answer") from err
+    ## Written by another computer: take nothing but well-formed names.
+    lines = output[:65536].decode("ascii", "replace").splitlines()
+    found = (re.fullmatch(f"({NAME})( verified)?", line) for line in lines)
+    return {match[1] for match in found if match}
+
+
+def wait_for_server(qube):
+    """List the backups, and give the network time after a start."""
+    end = time.monotonic() + CONNECT_SECONDS
+    while True:
+        try:
+            return list_backups(qube)
+        except BackupError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(RETRY_SECONDS)
+
+
+def check_passphrase():
+    """Refuse a passphrase that others can read or that is too short."""
+    try:
+        info = os.stat(PASSPHRASE)
+        with open(PASSPHRASE, encoding="utf-8") as file:
+            passphrase = file.readline().rstrip()
+    except OSError as err:
+        raise BackupError(f"No passphrase: {err}") from err
+    if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise BackupError(f"{PASSPHRASE} must be readable only by root")
+    if len(passphrase) < 20:
+        raise BackupError(f"{PASSPHRASE} is shorter than 20 characters")
+
+
+def run_tool(command, what):
+    """Run a Qubes tool, log its output and return it."""
+    result = subprocess.run(
+        command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, check=False,
+    )
+    lines = re.split(r"[\r\n]+", result.stdout.decode("utf-8", "replace"))
+    lines = [
+        line for line in lines
+        if line.strip() and not line.startswith("Making a backup...")
+    ]
+    for line in lines:
+        log(f"  {line}")
+    if result.returncode != 0:
+        raise BackupError(f"{what} failed, see the journal")
+    return lines
+
+
+def store(qube, before):
+    """Make a backup and return the name the server gave it."""
+    log("Making the backup")
+    ## Without names, qvm-backup takes the qubes with include_in_backups.
+    run_tool(
+        ["qvm-backup", "--yes", "--passphrase-file", PASSPHRASE,
+         "--dest-vm", BACKUP_QUBE, f"{REMOTE} store"],
+        "The backup",
+    )
+    new = list_backups(qube) - before
+    if len(new) != 1:
+        raise BackupError("The new backup is not on the server")
+    return new.pop()
+
+
+def verify(qube, name, expected):
+    """Read the backup back, check it and mark it as verified."""
+    log(f"Verifying {name}")
+    lines = run_tool(
+        ["qvm-backup-restore", "--verify-only", "--passphrase-file",
+         PASSPHRASE, "--dest-vm", BACKUP_QUBE, f"{REMOTE} fetch {name}"],
+        "The verification",
+    )
+    text = "\n".join(lines)
+    verified = set(re.findall(r"-> Verifying (\S+)\.\.\.", text))
+    missing = sorted(expected - verified)
+    if missing:
+        raise BackupError(f"Not in the backup: {', '.join(missing)}")
+    try:
+        qube.run(f"{REMOTE} verified {name}")
+    except (subprocess.CalledProcessError,
+            qubesadmin.exc.QubesException) as err:
+        raise BackupError(f"{name} is good, but was not marked") from err
+    os.makedirs(os.path.dirname(STATE), mode=0o755, exist_ok=True)
+    with open(f"{STATE}.new", "w", encoding="ascii") as file:
+        file.write(f"{name}\n")
+    os.replace(f"{STATE}.new", STATE)
+    log(f"Verified {name}: {', '.join(sorted(verified))}")
+
+
+def run(app, args):
+    """Restart qubes if asked, then back up and verify."""
+    check_passphrase()
+    scope = get_scope(app)
+    expected = {vm.name for vm in scope}
+    if BACKUP_QUBE not in app.domains:
+        raise BackupError(f"The qube {BACKUP_QUBE} does not exist")
+    qube = app.domains[BACKUP_QUBE]
+    was_running = qube.is_running()
+    if not was_running:
+        qube.start()
+    try:
+        ## First, so that nothing is restarted for a backup that must fail.
+        before = wait_for_server(qube)
+        problems = []
+        if args.night and is_night() and to_restart(scope):
+            notify("Backup", "Work qubes restart in 5 minutes. To prevent "
+                   "it: sudo systemctl stop qusal-backup-night", "normal")
+            time.sleep(WARN_SECONDS)
+        ## Again after the wait, the computer may have slept until morning.
+        if args.night and not is_night():
+            log("It is not night any more, nothing is restarted")
+        elif args.night or args.restart:
+            problems = restart(to_restart(scope))
+        name = store(qube, before)
+        verify(qube, name, expected)
+    finally:
+        if not was_running:
+            try:
+                qube.shutdown()
+            except qubesadmin.exc.QubesException as err:
+                log(f"{BACKUP_QUBE} was not shut down: {err}")
+    if problems:
+        notify("Backup made, but not all qubes restarted",
+               f"Their data is older: {', '.join(sorted(set(problems)))}")
+
+
+def show_scope(app):
+    """Print what is backed up and what a restart would affect."""
+    scope = get_scope(app)
+    restarted = to_restart(scope)
+    for vm in sorted(scope, key=lambda vm: vm.name):
+        print(f"{vm.name}{'  (restarted)' if vm in restarted else ''}")
+
+
+def check_age():
+    """Tell the user when the last verified backup is old."""
+    for path in (STATE, PASSPHRASE):
+        try:
+            age = (time.time() - os.stat(path).st_mtime) / 86400
+            break
+        except OSError:
+            continue
+    else:
+        raise BackupError("Backups are not set up")
+    if age > MAX_AGE_DAYS:
+        notify("Backup is old",
+               f"No verified backup for {int(age)} days. See: "
+               "journalctl -u 'qusal-backup*'")
+    else:
+        log(f"The last verified backup is {age:.1f} days old")
+
+
+def main():
+    """Parse the arguments and report a failure to the user."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    run_parser = commands.add_parser("run", help="back up and verify")
+    group = run_parser.add_mutually_exclusive_group()
+    group.add_argument("--restart", action="store_true",
+                       help="restart running qubes first")
+    group.add_argument("--night", action="store_true",
+                       help="the same, after a warning and only at night")
+    commands.add_parser("scope", help="show what is backed up")
+    commands.add_parser("check", help="warn when the last backup is old")
+    args = parser.parse_args()
+
+    if os.geteuid() != 0:
+        parser.error("run this as root")
+    os.umask(0o077)
+    ## Let 'finally' start the qubes again when systemd stops the service.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    try:
+        if args.command == "check":
+            check_age()
+        elif args.command == "scope":
+            show_scope(qubesadmin.Qubes())
+        else:
+            with open(LOCK, "w", encoding="ascii") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                run(qubesadmin.Qubes(), args)
+    except (BackupError, qubesadmin.exc.QubesException, OSError) as err:
+        notify("Backup failed", str(err))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

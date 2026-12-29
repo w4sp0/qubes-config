@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+## Not persistent: a missed night must not restart qubes during the day.
+[Unit]
+Description=Back up qubes at night
+
+[Timer]
+OnCalendar={{ schedule }}
+
+[Install]
+WantedBy=timers.target

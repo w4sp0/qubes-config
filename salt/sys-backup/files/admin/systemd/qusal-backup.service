@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+[Unit]
+Description=Back up qubes
+After=qubesd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/qusal-backup run
+TimeoutStopSec=10min
+Nice=10
+IOSchedulingClass=idle

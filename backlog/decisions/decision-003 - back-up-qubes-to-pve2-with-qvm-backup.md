@@ -18,34 +18,40 @@ delete files.
 pve2 has the pool `backup` with 7 TB available. Its root is not encrypted, so
 it is usable after a restart without a key.
 ## Decision
-- Tool: `qvm-backup` with a profile, a full backup in each run. The backup is
+- Tool: `qvm-backup`, a full backup in each run. The backup is
   encrypted and authenticated in dom0.
 - Scope: qubes with `include_in_backups: True`, and dom0 home. Templates and
   caches are left out, the formulas create them again.
-- Target: dataset `backup/qubes` on pve2, not encrypted, quota 500 GB. It is
-  mounted in an unprivileged container that does only this, so that the
-  backup qube has no account on the Proxmox host.
+- Target: the unprivileged container `qubes-backup` on pve2 (10.0.70.12, unit
+  `live/lxc/qubes-backup` in homelab). It does only this, so that the backup
+  qube has no account on the Proxmox host. Its 500 GB volume is on the pool
+  `backup`, not encrypted.
 - Path: the qube `sys-backup` has no netvm. It reaches only the SSH port of
   the container, through `qusal.ConnectTCP` to `sys-tailscale`.
 - SSH key: agent `qubes-backup` in `sys-ssh-agent`, which only `sys-backup`
   may use.
-- Account: the key has a forced command with two actions. `store` writes its
-  input to a new file, and the server chooses the name. `fetch` reads one
-  backup, for verification and restore. Nothing can be changed or deleted.
-  What can be read is encrypted.
-- Passphrase: in the profile in `/etc/qubes/backup/`, mode 0600, owner root.
+- Account: the key has a forced command. `store` writes its input to a new
+  file, and the server chooses the name. `fetch` reads one backup, for
+  verification and restore. `verified` marks a backup that dom0 has verified,
+  `list` shows the names. No finished backup can be changed or deleted. What
+  can be read is encrypted.
+- Passphrase: in `/etc/qusal-backup/passphrase`, mode 0600, owner root.
   Everyone with access to dom0 can read it, and they can read all qubes too.
   A copy is kept outside the computer, on paper. The copy in `vault` alone is
   not enough, because `vault` is in the backup.
 - Running qubes: twice a week, Wednesday and Sunday at 03:00, the running
-  qubes in the scope are shut down and started again before the backup. They
-  are off for about a minute, the backup reads the saved state. A qube that
-  does not shut down is not killed, it is reported. `sys-tailscale` and
-  `sys-ssh-agent` are not restarted, the backup needs them.
+  qubes in the scope are shut down and started again before the backup, five
+  minutes after a notification. A night that was missed is not made up for
+  during the day. The backup reads the saved state. A qube that does not shut
+  down is not killed, it is reported. `sys-tailscale` and `sys-ssh-agent` are
+  not restarted, the backup needs them.
 - After each start of the computer, a backup runs without restarts.
-- Retention: 7 daily, 4 weekly and 3 monthly backups. The server deletes old
-  ones, never the newest one. dom0 cannot delete.
-- Verification: after each backup, `qvm-backup-restore --verify-only`.
+- Retention: 7 daily, 4 weekly and 3 monthly verified backups. The server
+  deletes old ones, never the newest verified one. Backups that were not
+  verified are deleted after 14 days, if a newer verified one exists. dom0
+  cannot delete.
+- Verification: after each backup, `qvm-backup-restore --verify-only`. The
+  script also checks that every qube in the scope was verified.
 - Report: a notification in dom0 on failure, and when the last verified
   backup is older than 5 days.
 ## Consequences
@@ -59,6 +65,5 @@ it is usable after a restart without a key.
   run is a full backup again, so nothing has to be repaired.
 - All copies are on one server. A second copy, for example on pve1, or on a
   USB disk away from home, is a separate task.
-- TASK-026.03 runs in dom0. TASK-026.04 runs in the container and does not
-  know the result of the verification, so it always keeps the newest backups
-  and its criteria must change.
+- TASK-026.03 runs in dom0 and marks the backup. TASK-026.04 runs in the
+  container and counts only marked backups.
