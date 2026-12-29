@@ -24,6 +24,9 @@ host:
       - rpm_spec/qusal-fedora-minimal.spec
       - rpm_spec/qusal-fedora-xfce.spec
       - rpm_spec/qusal-fetcher.spec
+      - rpm_spec/qusal-homelab-admin.spec
+      - rpm_spec/qusal-homelab-browser.spec
+      - rpm_spec/qusal-homelab-dev.spec
       - rpm_spec/qusal-homelab-ops.spec
       - rpm_spec/qusal-kicksecure-minimal.spec
       - rpm_spec/qusal-mail.spec
@@ -32,13 +35,14 @@ host:
       - rpm_spec/qusal-mirage-builder.spec
       - rpm_spec/qusal-opentofu.spec
       - rpm_spec/qusal-otee-dev.spec
+      - rpm_spec/qusal-personal-browser.spec
       - rpm_spec/qusal-personal-dev.spec
+      - rpm_spec/qusal-personal-notes.spec
       - rpm_spec/qusal-pve-dev.spec
       - rpm_spec/qusal-qubes-builder.spec
       - rpm_spec/qusal-reader.spec
       - rpm_spec/qusal-remmina.spec
       - rpm_spec/qusal-signal.spec
-      - rpm_spec/qusal-slack.spec
       - rpm_spec/qusal-ssh.spec
       - rpm_spec/qusal-sys-audio.spec
       - rpm_spec/qusal-sys-bitcoin.spec

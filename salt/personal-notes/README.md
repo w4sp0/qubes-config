@@ -48,7 +48,6 @@ sudo qubesctl top.disable personal-notes
 sudo qubesctl state.apply personal-notes.create
 sudo qubesctl --skip-dom0 --targets=tpl-personal-notes state.apply personal-notes.install
 sudo qubesctl --skip-dom0 --targets=personal-notes state.apply personal-notes.configure
-sudo qubesctl --skip-dom0 --targets=sys-pgp state.apply personal-notes.configure-pgp
 ```
 
 <!-- pkg:end:post-install -->
@@ -58,9 +57,7 @@ sudo qubesctl --skip-dom0 --targets=sys-pgp state.apply personal-notes.configure
 _Default policy_: `personal-notes` may call `qusal.ConnectTCP` only for the
 Git server of the pillar, through the qube of the pillar. Every other
 `qusal.ConnectTCP` call from it is denied. It may use the agent `lifeos` of
-`sys-ssh-agent` without asking; no other qube may use that agent. It may
-use `sys-pgp` without asking, and `sys-pgp` signs for it without asking
-(`configure-pgp`); it never decrypts for it without asking.
+`sys-ssh-agent` without asking; no other qube may use that agent.
 
 ## Usage
 
