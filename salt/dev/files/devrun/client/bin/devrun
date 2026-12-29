@@ -11,8 +11,8 @@ usage(){
 Usage: ${0##*/} [--clean] [--] COMMAND [ARGUMENT...]
        ${0##*/} --fetch PATH
 
-  Send the tracked and untracked but not ignored files of the current Git worktree
-  with submodules to a disposable and run COMMAND there, in the current directory
+  Send the files of the current Git worktree and its submodules, without the
+  ignored ones, to a disposable. Run COMMAND there, in the current directory
   of the tree. The exit code is the exit code of COMMAND.
 
       -c, --clean   run in a new disposable of dvm-QUBE instead of disp-QUBE
@@ -35,7 +35,8 @@ list_files(){
   git ls-files -z --others --exclude-standard
   #shellcheck disable=SC2016
   git submodule foreach --quiet --recursive \
-    'git ls-files -z --others --exclude-standard | sed -z "s|^|${displaypath}/|"'
+    'git ls-files -z --others --exclude-standard |
+      sed -z "s|^|${displaypath}/|"'
 }
 
 existing_files(){
@@ -48,8 +49,10 @@ existing_files(){
 }
 
 send(){
-  printf '%s\n' "devrun-1" "${mode}" "${top}" "${dir}" "${#}"
-  for arg do
+  printf '%s\n' "devrun-2" "${mode}" "${top}" "${dir}" "${#}"
+  ## Some lints compare the author of a file with the Git user.
+  for arg in "$(git config user.name || true)" \
+    "$(git config user.email || true)" "${@}"; do
     printf '%s' "${arg}" | base64 -w0
     printf '\n'
   done

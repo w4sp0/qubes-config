@@ -13,6 +13,20 @@ die(){
   exit 125
 }
 
+is_match(){
+  printf '%s\n' "${2}" | grep -qE -e "${1}"
+}
+
+## Print the decoded line and an 'x', which keeps newlines at the end.
+read_base64(){
+  untrusted_base64="$(read_line)"
+  # shellcheck disable=SC2310
+  is_match '^[A-Za-z0-9+/]*={0,2}$' "${untrusted_base64}" ||
+    die "Argument is not base64"
+  printf '%s' "${untrusted_base64}" | base64 -d
+  printf x
+}
+
 read_line(){
   IFS= read -r line || die "Unexpected end of input"
   printf '%s\n' "${line}"
@@ -42,7 +56,8 @@ if test "${QREXEC_SERVICE_ARGUMENT:-}" != ""; then
 fi
 
 untrusted_version="$(read_line)"
-test "${untrusted_version}" = "devrun-1" || die "Unsupported protocol"
+test "${untrusted_version}" = "devrun-2" ||
+  die "Unsupported protocol, restart this disposable"
 
 untrusted_mode="$(read_line)"
 case "${untrusted_mode}" in
@@ -64,23 +79,25 @@ fi
 dir="${untrusted_dir}"
 
 untrusted_count="$(read_line)"
-if ! (printf '%s\n' "${untrusted_count}" | grep -qE -e '^[1-9][0-9]{0,2}$'); then
+# shellcheck disable=SC2310
+is_match '^[1-9][0-9]{0,2}$' "${untrusted_count}" ||
   die "Invalid argument count"
-fi
 count="${untrusted_count}"
+
+git_name="$(read_base64)"
+git_name="${git_name%x}"
+git_email="$(read_base64)"
+git_email="${git_email%x}"
 
 set --
 while test "${count}" -gt 0; do
-  untrusted_arg="$(read_line)"
-  if ! (printf '%s\n' "${untrusted_arg}" | grep -qE -e '^[A-Za-z0-9+/]*={0,2}$'); then
-    die "Argument is not base64"
-  fi
-  arg="$(printf '%s' "${untrusted_arg}" | base64 -d; printf x)"
+  arg="$(read_base64)"
   set -- "${@}" "${arg%x}"
   count="$((count - 1))"
 done
 
-state="${HOME}/.cache/devrun/$(printf '%s' "${tree}" | sha256sum | cut -c1-16)"
+state="$(printf '%s' "${tree}" | sha256sum | cut -c1-16)"
+state="${HOME}/.cache/devrun/${state}"
 mkdir -p -- "${state}" "${tree}"
 exec 9>"${state}/lock"
 flock 9
@@ -125,17 +142,17 @@ comm -z -23 -- "${state}/paths" "${state}/paths.new" > "${state}/removed"
   xargs -0 -r cp -P --parents -t "${tree}" -- <"${state}/changed"
 )
 
-## The caller does not send '.git'. Tools such as pre-commit need a repository,
-## so keep a temporary one with only the files that were sent. A repository that
-## was not made here is left alone.
+## The caller does not send '.git'. Tools such as pre-commit need a
+## repository, so keep a temporary one with only the files that were sent. A
+## repository that was not made here is left alone.
 throwaway_git(){
   GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-    git -c user.name=devrun -c user.email=devrun@localhost \
+    git -c user.useConfigOnly=true \
     -C "${tree}" "${@}"
 }
 
-## Files of submodules belong to another repository, so do not
-## add them. They show as untracked.
+## Files of submodules belong to another repository, so do not add them. They
+## show as untracked.
 without_submodules(){
   if test -f "${tree}/.gitmodules"; then
     git config -f "${tree}/.gitmodules" --get-regexp '^submodule\..*\.path$' |
@@ -153,6 +170,10 @@ if command -v git >/dev/null; then
     throwaway_git init -q --template= -b devrun
     touch -- "${tree}/.git/devrun"
     index_new="${state}/paths.new"
+  fi
+  if test -e "${tree}/.git/devrun"; then
+    throwaway_git config user.name "${git_name:-devrun}"
+    throwaway_git config user.email "${git_email:-devrun@localhost}"
   fi
   if test -e "${tree}/.git/devrun" &&
     { test -s "${index_new}" || test -s "${state}/removed"; }
