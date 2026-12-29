@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""rts: StarCraft II-style control groups and camera locations for i3 (Qubes dom0).
+
+usage: rts select N | set N | add N | steal N | addsteal N | tab [-1]
+           cam K | camsave K | movecam K | idle | clear N... | titles
+           list | show   (print groups / pop them up via notify-send)
+Groups are hidden i3 marks "_g<N>_<con_id>", so one window can sit in many groups.
+"""
+import json, os, re, subprocess, sys
+
+STATE = os.path.expanduser("~/.cache/rts/state.json")
+GROUP = re.compile(r"^_g(\d+)_")
+PAD_SIZE = "resize set 1200 700, move position center"
+INDEX = {}
+
+
+def i3(*cmds):
+    if cmds:
+        subprocess.run(["i3-msg", "-q", "; ".join(cmds)], check=False)
+
+
+def query(kind):
+    out = subprocess.run(["i3-msg", "-t", kind], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def windows():
+    out = []
+
+    def walk(n, ws, sp):
+        if n.get("type") == "workspace":
+            ws = n.get("name")
+        sp = sp or n.get("scratchpad_state", "none") != "none"
+        if n.get("window") is not None and ws:
+            n["_sp"] = sp
+            n["_hidden"] = ws.startswith("__")
+            out.append((n, ws))
+        for c in n.get("nodes", []) + n.get("floating_nodes", []):
+            walk(c, ws, sp)
+
+    walk(query("get_tree"), None, False)
+    INDEX.clear()
+    INDEX.update({c["id"]: c for c, _ in out})
+    return out
+
+
+def groups_of(con):
+    return {int(m.group(1)) for m in map(GROUP.match, con.get("marks", [])) if m}
+
+
+def members(wins, n):
+    return [c for c, _ in wins if n in groups_of(c)]
+
+
+def focused(wins):
+    return next((c for c, _ in wins if c.get("focused")), None)
+
+
+def load():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save(st):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE, "w") as f:
+        json.dump(st, f)
+
+
+def focus(con_id):
+    c = INDEX.get(con_id)
+    if c and c.get("_hidden"):
+        i3(f'[con_id={con_id}] scratchpad show')
+    else:
+        i3(f'[con_id={con_id}] focus')
+
+def remember(n, con_id):
+    st = load()
+    st.setdefault("last", {})[str(n)] = con_id
+    st["group"] = n
+    save(st)
+
+
+def cycle(cons, cur, step):
+    if not cons:
+        return None
+    ids = [c["id"] for c in cons]
+    i = ids.index(cur["id"]) if cur and cur["id"] in ids else (-1 if step > 0 else 0)
+    target = ids[(i + step) % len(ids)]
+    focus(target)
+    return target
+
+
+def titles():
+    cmds = []
+    for c, _ in windows():
+        gs = sorted(groups_of(c))
+        label = " ".join("0" if g == 10 else str(g) for g in gs)
+        fmt = f"[{label}] %title" if gs else "%title"
+        cmds.append(f'[con_id={c["id"]}] title_format "{fmt}"')
+    i3(*cmds)
+
+
+def cmd_set(n, add=False, steal=False):
+    wins = windows()
+    f = focused(wins)
+    if not f:
+        return
+    cmds = []
+    if steal:
+        cmds += [f"unmark {m}" for m in f.get("marks", []) if GROUP.match(m)]
+    if not add:
+        for c, _ in wins:
+            cmds += [f"unmark {m}" for m in c.get("marks", []) if m.startswith(f"_g{n}_")]
+    cmds.append(f'[con_id={f["id"]}] mark --add _g{n}_{f["id"]}')
+    i3(*cmds)
+    remember(n, f["id"])
+    titles()
+
+
+def cmd_select(n):
+    mem = members(windows(), n)
+    if not mem:
+        return
+    last = load().get("last", {}).get(str(n))
+    target = next((c for c in mem if c["id"] == last), mem[0])
+    if target.get("focused") and target.get("_sp"):
+        i3(f'[con_id={target["id"]}] move scratchpad')
+        return
+    focus(target["id"])
+    remember(n, target["id"])
+
+
+def cmd_tab(step):
+    wins = windows()
+    f = focused(wins)
+    if not f:
+        return
+    gs = groups_of(f)
+    n = load().get("group")
+    if n not in gs:
+        n = min(gs) if gs else None
+    if n is None:
+        return
+    target = cycle(members(wins, n), f, step)
+    if target:
+        remember(n, target)
+
+
+def current_ws():
+    return next(w["name"] for w in query("get_workspaces") if w["focused"])
+
+
+def cmd_camsave(k):
+    st = load()
+    f = focused(windows())
+    st.setdefault("cams", {})[str(k)] = {"ws": current_ws(), "con": f["id"] if f else None}
+    save(st)
+
+
+def cmd_cam(k):
+    cam = load().get("cams", {}).get(str(k))
+    if not cam:
+        return
+    i3(f'workspace --no-auto-back-and-forth {json.dumps(cam["ws"])}')
+    if cam.get("con") and any(c["id"] == cam["con"] for c, _ in windows()):
+        focus(cam["con"])
+
+
+def cmd_movecam(k):
+    cam = load().get("cams", {}).get(str(k))
+    if cam:
+        i3(f'move --no-auto-back-and-forth container to workspace {json.dumps(cam["ws"])}')
+
+
+def cmd_idle():
+    wins = windows()
+    cycle([c for c, _ in wins if not groups_of(c)], focused(wins), 1)
+
+
+def cmd_clear(ns):
+    cmds = []
+    for c, _ in windows():
+        cmds += [f"unmark {m}" for m in c.get("marks", [])
+                 if GROUP.match(m) and int(GROUP.match(m).group(1)) in ns]
+    i3(*cmds)
+    titles()
+
+
+def describe():
+    """One line per group: '1  [otee-dev] vim | [otee-dev] bash'."""
+    groups = {}
+    for c, ws in windows():
+        props = c.get("window_properties") or {}
+        title = (props.get("title") or c.get("name") or "?")[:40]
+        for g in groups_of(c):
+            groups.setdefault(g, []).append(f"{title} (ws {ws})")
+    if not groups:
+        return "no control groups"
+    key = lambda g: 10 if g == 0 else g
+    return "\n".join(f"{0 if g == 10 else g}  " + "  |  ".join(groups[g]) for g in sorted(groups, key=key))
+
+
+def cmd_show():
+    text = describe()
+    try:
+        subprocess.run(["notify-send", "-t", "5000", "Control groups", text], check=True)
+    except (OSError, subprocess.CalledProcessError):
+        print(text)
+
+def find_pad(wins, name, qube):
+    name, qube = name.lower(), qube.lower()
+    for c, _ in wins:
+        p = c.get("window_properties") or {}
+        prefix, _, cls = (p.get("class") or "").lower().rpartition(":")
+        inst = (p.get("instance") or "").lower().rpartition(":")[2]
+        if prefix != ("" if qube == "dom0" else qube):
+            continue
+        if name in (inst, cls) or inst == f"scratch-{name}":
+            return c
+    return None
+
+def cmd_pad(name, qube, cmd):
+    import time
+    wins = windows()
+    c = find_pad(wins, name, qube)
+    if c is None:
+        if qube == "dom0":
+            subprocess.Popen(["sh", "-c", cmd], start_new_session=True)
+        else:
+            subprocess.Popen(["qvm-run", "-q", "-a", qube, cmd], start_new_session=True)
+        for _ in range(240):
+            time.sleep(0.25)
+            c = find_pad(windows(), name, qube)
+            if c:
+                break
+        else:
+            return
+        i3(f'[con_id={c["id"]}] move scratchpad, scratchpad show, {PAD_SIZE}')
+    elif c["_hidden"]:
+        i3(f'[con_id={c["id"]}] scratchpad show, move position center')
+    elif c["_sp"]:
+        if c.get("focused"):
+            i3(f'[con_id={c["id"]}] move scratchpad')
+        else:
+            i3(f'[con_id={c["id"]}] focus')
+    else:
+        i3(f'[con_id={c["id"]}] move scratchpad, scratchpad show, {PAD_SIZE}')
+
+
+
+def main(argv):
+    if not argv:
+        sys.exit(__doc__)
+    if argv[0] == "pad":
+        if len(argv) < 4:
+            sys.exit(__doc__)
+        cmd_pad(argv[1], argv[2], " ".join(argv[3:]))
+        return
+    cmd, args = argv[0], [int(a) for a in argv[1:]]
+    if cmd == "select":     cmd_select(args[0])
+    elif cmd == "set":      cmd_set(args[0])
+    elif cmd == "add":      cmd_set(args[0], add=True)
+    elif cmd == "steal":    cmd_set(args[0], steal=True)
+    elif cmd == "addsteal": cmd_set(args[0], add=True, steal=True)
+    elif cmd == "tab":      cmd_tab(args[0] if args else 1)
+    elif cmd == "cam":      cmd_cam(args[0])
+    elif cmd == "camsave":  cmd_camsave(args[0])
+    elif cmd == "movecam":  cmd_movecam(args[0])
+    elif cmd == "idle":     cmd_idle()
+    elif cmd == "clear":    cmd_clear(set(args))
+    elif cmd == "titles":   titles()
+    elif cmd == "list":     print(describe())
+    elif cmd == "show":     cmd_show()
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -1,0 +1,75 @@
+#!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# shellcheck disable=SC2310,SC2312
+## rts-code DEV WEB DISP GROUP WS [browser|term|none]: build (or tidy up) a
+## coding base.
+##   group G    editor   DEV   ws WS, left
+##   group G+1  shell    DISP  ws WS, right
+##   group G+2  browser  WEB   ws WS+1 (or a terminal, or nothing)
+## Idempotent: open windows are reused and put back, only missing ones start.
+set -eu
+
+dev="${1}" web="${2}" disp="${3}" g="${4}" ws="${5}" kind="${6:-browser}"
+browser="${BROWSER_CMD:-chromium}"
+
+## place GROUP ROLE WS CRITERIA: one try to mark and move the matching
+## windows, true if marked.
+place(){
+  move="move --no-auto-back-and-forth container to workspace number ${3}"
+  i3-msg -q "[${4}] mark --add _g${1}_${2}, ${move}" 2>/dev/null || true
+  i3-msg -t get_marks | grep -q "\"_g${1}_${2}\""
+}
+
+## role GROUP ROLE WS CRITERIA QUBE CMD: reuse the window, or start CMD in
+## QUBE and wait for it.
+role(){
+  place "${@}" && return
+  if test "${5}" = "dom0"; then
+    (sh -c "${6}" &)
+  else
+    (qvm-run -a -q "${5}" "${6}" &)
+  fi
+  n=0
+  until place "${@}"; do
+    n="$((n + 1))"
+    test "${n}" -le 120 || return 1
+    sleep 0.5
+  done
+}
+
+## A disposable template starts a new disposable, a named one runs directly.
+target="${disp}"
+if test "$(qvm-prefs "${disp}" klass 2>/dev/null)" != "DispVM" &&
+  test "$(qvm-prefs "${disp}" template_for_dispvms 2>/dev/null)" = "True"
+then
+  target="--dispvm=${disp}"
+fi
+
+t="$((g + 1))" b="$((g + 2))"
+~/.config/i3/bin/rts clear "${g}" "${t}" "${b}"
+role "${g}" edit "${ws}" \
+  "class=\"^${dev}:\" instance=\"(?i)rts-edit-g${g}\$\"" "${dev}" \
+  "xterm -name rts-edit-g${g} -e tmux new-session -A -s edit" || true
+role "${t}" test "${ws}" "instance=\"(?i)rts-test-g${t}\$\"" "${target}" \
+  "xterm -name rts-test-g${t} -e tmux new-session -A -s test" || true
+i3-msg -q "[con_mark=\"_g${t}_test\$\"] resize set width 38 ppt" || true
+
+case "${kind}" in
+  none) ;;
+  term)
+    role "${b}" ops "$((ws + 1))" \
+      "class=\"^${web}:\" instance=\"(?i)rts-ops-g${b}\$\"" "${web}" \
+      "xterm -name rts-ops-g${b} -e tmux new-session -A -s ops" || true
+    ;;
+  *)
+    classes="chromium|chromium-browser|google-chrome|firefox"
+    role "${b}" browser "$((ws + 1))" \
+      "class=\"(?i)^${web}:(${classes})\$\" tiling" \
+      "${web}" "${browser}" || true
+    ;;
+esac
+i3-msg -q "[con_mark=\"^_g${g}_edit\$\"] focus" || true

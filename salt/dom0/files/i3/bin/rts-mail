@@ -1,0 +1,72 @@
+#!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# shellcheck disable=SC2016,SC2312
+## rts-mail fetch|send: run the qusal mail chain without opening windows.
+##
+##   fetch: disp-mail-fetcher runs offlineimap-oneshot.service, the unit the
+##          timer uses, so a manual fetch never clashes with a timer run.
+##          Then qusal-send-inbox, if anything is waiting in ~/mail/INBOX.
+##   send:  mail-reader runs qusal-send-mail, if the queue has mail. Then
+##          disp-mail-sender opens a terminal with msmtp-queue -R, which
+##          lists the mails and asks before it sends them.
+##
+## The qusal.MailFetch and qusal.MailEnqueue handovers follow the qrexec
+## policy, which asks by default. The output of every run goes to
+## ~/.cache/rts/mail.log, a failure shows a warning bar.
+set -u
+
+log="${HOME}/.cache/rts/mail.log"
+mkdir -p -- "${log%/*}"
+
+log_run(){
+  printf '%s\n' "== $(date '+%F %T') ${1}: ${2}" >>"${log}"
+}
+
+## run QUBE CMD: run CMD in QUBE, log it, stop with a warning on failure.
+run(){
+  log_run "${1}" "${2}"
+  if ! qvm-run -q -a --pass-io --filter-escape-chars "${1}" "${2}" \
+    >>"${log}" 2>&1
+  then
+    i3-nagbar -t warning -m \
+      "mail: failed in ${1}, see ~/.cache/rts/mail.log" >/dev/null 2>&1 &
+    exit 1
+  fi
+}
+
+fetch_cmd='
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+systemctl --user start offlineimap-oneshot.service || exit
+if find ~/mail/INBOX -type f 2>/dev/null | grep -q .; then
+  qusal-send-inbox
+else
+  echo "no new mail"
+fi'
+
+queue_cmd='
+q="${MSMTP_Q:-${Q:-$HOME/.msmtp.queue}}"
+if find "$q" -type f 2>/dev/null | grep -q .; then
+  qusal-send-mail
+else
+  echo "reader queue empty"
+fi'
+
+send_cmd='msmtp-queue -R; printf "\nEnter to close "; read x'
+
+case "${1:-}" in
+  fetch) run disp-mail-fetcher "${fetch_cmd}";;
+  send)
+    run mail-reader "${queue_cmd}"
+    log_run disp-mail-sender "msmtp-queue -R (interactive window)"
+    qvm-run -q -a disp-mail-sender \
+      "xterm -name scratch-send -e sh -c '${send_cmd}'" &
+    ;;
+  *)
+    printf '%s\n' "usage: ${0##*/} fetch|send" >&2
+    exit 2
+    ;;
+esac
