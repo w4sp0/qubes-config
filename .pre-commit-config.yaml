@@ -76,6 +76,24 @@ repos:
         description: Lint Salt files
         stages: [pre-commit]
 
+      - id: top-lint
+        name: top-lint
+        entry: scripts/top-lint.sh
+        language: script
+        pass_filenames: false
+        always_run: true
+        description: Check that states in top files exist
+        stages: [pre-commit]
+
+      - id: include-lint
+        name: include-lint
+        entry: scripts/include-lint.sh
+        language: script
+        pass_filenames: false
+        always_run: true
+        description: Check that included states exist
+        stages: [pre-commit]
+
       - id: yaml-lint
         name: yaml-lint
         entry: scripts/yaml-lint.sh
