@@ -29,7 +29,7 @@ MENU = [
     "-sb", "#d97b2a", "-sf", "#0f0f0f",
 ]
 PAD_SIZE = "resize set 1200 700, move position center"
-EDITOR_WIDTH = 20  # percent of the screen
+EDITOR_WIDTH = 30  # percent of the screen
 NEW_DISPOSABLE = "new disposable"
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "firefox")
 WAIT_SECONDS = 60
