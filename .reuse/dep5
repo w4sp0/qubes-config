@@ -134,3 +134,11 @@ Copyright: 2023 HashiCorp Inc. <security+packaging@hashicorp.com>
 License: CC0-1.0
 
 # vim: ft=debcopyright
+
+Files: salt/sys-backup/README.md
+Copyright: 2026 Radek Janik <cyberwassp@gmail.com>
+License: CC-BY-SA-4.0
+
+Files: salt/sys-backup/version
+Copyright: 2026 Radek Janik <cyberwassp@gmail.com>
+License: CC0-1.0

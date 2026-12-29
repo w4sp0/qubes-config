@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+Host qubes-backup
+    HostName {{ host }}
+    Port {{ port }}
+    User qubes-backup
+    ProxyCommand qrexec-client-vm @default qusal.ConnectTCP+%h+%p
+    IdentityAgent /tmp/qusal-ssh-agent-forwarder/qubes-backup.sock
+    HostKeyAlias qubes-backup
+    HostKeyAlgorithms ssh-ed25519
+    UserKnownHostsFile /etc/qusal-backup/known_hosts
+    GlobalKnownHostsFile none
+    StrictHostKeyChecking yes
+    BatchMode yes
+    ServerAliveInterval 30
+    ServerAliveCountMax 4

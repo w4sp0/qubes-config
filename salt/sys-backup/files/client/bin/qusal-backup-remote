@@ -1,0 +1,21 @@
+#!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+## Talk to the backup server. It decides what is allowed, see
+## qubes-backup-store there.
+set -eu
+
+case "${1:-}" in
+  store|list) test "${#}" -eq 1;;
+  fetch|verified) test "${#}" -eq 2;;
+  *) false;;
+esac || {
+  printf '%s\n' "Usage: ${0##*/} store|list|fetch NAME|verified NAME" >&2
+  exit 1
+}
+
+exec ssh -F "${QUSAL_BACKUP_SSH_CONFIG:-/etc/qusal-backup/ssh_config}" -T \
+  qubes-backup "${*}"

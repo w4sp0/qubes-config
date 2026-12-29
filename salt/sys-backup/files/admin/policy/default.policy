@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+## Do not modify this file, create a new policy with a lower number in the
+## file name instead. For example `30-user.policy`.
+
+## The server comes from the private pillar (qusal:sys-backup:server: host,
+## port, proxy). Without it, only the deny below is written.
+{% set server = salt['pillar.get']('qusal:' ~ sls_path ~ ':server', {}) -%}
+{% if server.get('host') and server.get('proxy') -%}
+qusal.ConnectTCP +{{ server['host'] }}+{{ server.get('port', 22) }} {{ sls_path }} @default allow target={{ server['proxy'] }}
+{% endif -%}
+qusal.ConnectTCP * {{ sls_path }} @anyvm deny
+
+## The key of the backup server, for this qube only and without asking,
+## because backups run unattended.
+qusal.SshAgent +qubes-backup {{ sls_path }} @default allow target=sys-ssh-agent
+qusal.SshAgent +qubes-backup @anyvm         @anyvm   deny
+qusal.SshAgent *             {{ sls_path }} @anyvm   deny
+## vim:ft=qrexecpolicy

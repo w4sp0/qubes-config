@@ -45,6 +45,7 @@ host:
       - rpm_spec/qusal-signal.spec
       - rpm_spec/qusal-ssh.spec
       - rpm_spec/qusal-sys-audio.spec
+      - rpm_spec/qusal-sys-backup.spec
       - rpm_spec/qusal-sys-bitcoin.spec
       - rpm_spec/qusal-sys-cacher.spec
       - rpm_spec/qusal-sys-electrs.spec
