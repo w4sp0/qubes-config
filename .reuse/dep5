@@ -95,6 +95,10 @@ Files: salt/browser/files/repo/mullvad*
 Copyright: 2016 Mullvad VPN AB <admin@mullvad.net>
 License: CC0-1.0
 
+Files: salt/dev/files/repo/sublime*
+Copyright: 2017 Sublime HQ Pty Ltd <support@sublimetext.com>
+License: CC0-1.0
+
 Files: salt/docker/files/repo/*
 Copyright: 2017 Docker Inc. <docker@docker.com>
 License: CC0-1.0
