@@ -17,6 +17,7 @@ include:
   - dev.install-go-tools
   - dev.install-python-tools
   - builder.install-target
+  - docker.install
 
 {% for bin in binaries.pins %}
 {{ install_binary_pin(bin) }}

@@ -101,6 +101,7 @@ License: CC0-1.0
 
 Files: salt/docker/files/repo/*
 Copyright: 2017 Docker Inc. <docker@docker.com>
+           2026 Radek Janik <cyberwassp@gmail.com>
 License: CC0-1.0
 
 Files: salt/element/files/repo/*

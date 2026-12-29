@@ -1,6 +1,6 @@
 Types: deb
 URIs: https://download.docker.com/linux/debian
-Suites: bookworm
+Suites: trixie
 Components: stable
 Signed-by: /usr/share/keyrings/docker.asc
 # vim: ft=debsources

@@ -71,6 +71,7 @@ prefs:
 features:
 - enable:
   - appmenus-dispvm
+  - service.docker
 - disable:
   - service.cups
   - service.cups-browsed
@@ -96,6 +97,8 @@ prefs:
 - autostart: False
 - include_in_backups: False
 features:
+- enable:
+  - service.docker
 - disable:
   - appmenus-dispvm
   - service.cups
