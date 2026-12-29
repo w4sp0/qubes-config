@@ -1,9 +1,13 @@
 #!/bin/sh
 
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 set -eu
 
 usage(){
-  cat <HERE
+  cat <<HERE
 Usage: ${0##*/} [--clean] [--] COMMAND [ARGUMENT...]
        ${0##*/} --fetch PATH
 
@@ -13,9 +17,9 @@ Usage: ${0##*/} [--clean] [--] COMMAND [ARGUMENT...]
 
       -c, --clean   run in a new disposable of dvm-QUBE instead of disp-QUBE
       -f, --fetch   copy PATH of the worktree in disp-QUBE to ~/QubesIncoming
+      -h, --help    show this help
 
   Environment:
-  # shellcheck disable=SC1036
   DEVRUN_TARGET   session qube (default: disp-QUBE)
   DEVRUN_DVM      template for clean runs (default: @dispvm:dvm-QUBE)
 HERE
@@ -30,7 +34,7 @@ list_files(){
   git ls-files -z --cached --recurse-submodules
   git ls-files -z --others --exclude-standard
   #shellcheck disable=SC2016
-  git submodule foreach  --quiet --recursive \
+  git submodule foreach --quiet --recursive \
     'git ls-files -z --others --exclude-standard | sed -z "s|^|${displaypath}/|"'
 }
 
@@ -56,13 +60,14 @@ send(){
 }
 
 sanitize(){
-  LC_ALL=C stdbuf -oL tr -c '\11\12\10-\176' '?'
+  LC_ALL=C stdbuf -oL tr -c '\11\12\40-\176' '?'
 }
 
 mode="run"
 clean=0
 while test "${#}" -gt 0; do
   case "${1}" in
+    -h|--help) usage; exit 0 ;;
     -c|--clean) clean=1; shift ;;
     -f|--fetch) mode="fetch"; shift; break ;;
     --) shift; break ;;
@@ -83,11 +88,11 @@ prefix="$(git rev-parse --show-prefix)"
 dir="${prefix%/}"
 dir="${dir:-.}"
 
-if test "${mode}" = "fetch";
+if test "${mode}" = "fetch"; then
   test "${clean}" -eq 0 || die "A clean disposable has nothing to fetch"
   test "${#}" -eq 1 || die "Fetch takes one path"
   path="${1%/}"
-  set -- "${prefix}/${path#./}"
+  set -- "${prefix}${path#./}"
 fi
 
 if test "${clean}" -eq 1; then
@@ -104,8 +109,8 @@ status="$(
     send "${@}" | qrexec-client-vm "${target}" qusal.DevRun &&
       rc=0 || rc="${?}"
     printf '%s' "${rc}" >&4
-    } | sanitise >&3
+    } | sanitize >&3
   } 4>&1
-)
+)"
 exec 3>&-
 exit "${status:-125}"

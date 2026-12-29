@@ -7,9 +7,9 @@
 set -eu
 exec 2>&1
 
-
 die(){
-  printf '%s\n' "devrun: error: ${1}"
+  ## Some callers capture stdout, so use stderr. It goes to the same place.
+  printf '%s\n' "devrun: error: ${1}" >&2
   exit 125
 }
 
@@ -20,7 +20,7 @@ read_line(){
 
 check_relative(){
   test "${#1}" -le 1024 || die "Path too long"
-  if ! (printf '%s\n' "${1}" | grep -qE -e
+  if ! (printf '%s\n' "${1}" | grep -qE -e \
     '^[A-Za-z0-9_.+@-]+(/[A-Za-z0-9_.+@-]+)*$')
   then
     die "Forbidden characters in path: ${1}"
@@ -47,7 +47,7 @@ test "${untrusted_version}" = "devrun-1" || die "Unsupported protocol"
 untrusted_mode="$(read_line)"
 case "${untrusted_mode}" in
   run|fetch) mode="${untrusted_mode}" ;;
-  *) die "Unsupported mode"
+  *) die "Unsupported mode" ;;
 esac
 
 untrusted_tree="$(read_line)"
@@ -72,7 +72,7 @@ count="${untrusted_count}"
 set --
 while test "${count}" -gt 0; do
   untrusted_arg="$(read_line)"
-  if ! (printf '%s\n' "${untrusted_arg}" | grep -qE -e '^[A-Za-z0-9*/]*={0,2}$'); then
+  if ! (printf '%s\n' "${untrusted_arg}" | grep -qE -e '^[A-Za-z0-9+/]*={0,2}$'); then
     die "Argument is not base64"
   fi
   arg="$(printf '%s' "${untrusted_arg}" | base64 -d; printf x)"
@@ -86,10 +86,11 @@ exec 9>"${state}/lock"
 flock 9
 
 if test "${mode}" = "fetch"; then
-  test "${#}" -eq 1 || die "Not found in the work tree: ${1}"
+  test "${#}" -eq 1 || die "Fetch takes one path"
   check_relative "${1}"
+  test -e "${tree}/${1}" || die "Not found in the work tree: ${1}"
   test -n "${QREXEC_REMOTE_DOMAIN:-}" || die "Caller unknown"
-  exec qrexec-client-vm "${QREXEC_REMOTE_DOMAIN}" qubes.FileCopy \
+  exec qrexec-client-vm "${QREXEC_REMOTE_DOMAIN}" qubes.Filecopy \
     /usr/lib/qubes/qfile-agent "${tree}/${1}"
 fi
 
@@ -103,8 +104,9 @@ tar -x -f - -C "${stage}" --no-same-owner
   sort -z >"${state}/records.new"
 touch -- "${state}/records"
 
+## Leave only the path of 'type mode size time path'.
 strip_record(){
-  sed -z -e 's/^[^ ]* [^ ]* [^ ]* //'
+  sed -z -e 's/^[^ ]* [^ ]* [^ ]* [^ ]* //'
 }
 
 comm -z -13 -- "${state}/records" "${state}/records.new" |
@@ -136,9 +138,10 @@ sudo -n sysctl -q -w vm.mmap_rnd_bits=28 >/dev/null 2>&1 || true
 
 if test -r /etc/profile.d/qusal-build-jobs.sh; then
   # shellcheck disable=SC1091
-  . /etc/profile.d/qusal-build.jobs.sh
+  . /etc/profile.d/qusal-build-jobs.sh
 fi
 
 cd -- "${tree}/${dir}" || die "Directory not found: ${dir}"
-"${@}" </dev/null && status=0 || status="${?}"
+## Close the lock, or a process left in the background would keep it.
+"${@}" </dev/null 9>&- && status=0 || status="${?}"
 exit "${status}"
