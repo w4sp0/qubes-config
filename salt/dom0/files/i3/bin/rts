@@ -10,9 +10,9 @@ usage: rts term                      choose a qube, open a floating terminal
        rts jump                      choose a window and go to it
        rts pad NAME QUBE COMMAND...  show or hide one window of QUBE
        rts project WS QUBE SHELL [browser|term QUBE]
-           Build workspace WS, or put it back in order: an editor in QUBE on
-           the left, and on the right tabs with a shell in SHELL and a
-           browser or terminal. Open windows are used again.
+           Build workspace WS, or put it back in order: tabs with a
+           shell in SHELL and a browser or terminal on the left, and a
+           narrow editor in QUBE on the right. Open windows are used again.
 """
 
 import json
@@ -29,6 +29,7 @@ MENU = [
     "-sb", "#d97b2a", "-sf", "#0f0f0f",
 ]
 PAD_SIZE = "resize set 1200 700, move position center"
+EDITOR_WIDTH = 20  # percent of the screen
 NEW_DISPOSABLE = "new disposable"
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "firefox")
 WAIT_SECONDS = 60
@@ -232,24 +233,29 @@ def project(workspace, qube, shell, kind=None, other=None):
     tabs = [window for window in tabs if window]
 
     ## Take them all out first, so that the order is always the same.
-    ordered = [window for window in [editor, *tabs] if window]
-    for window in ordered:
+    everything = [window for window in [*tabs, editor] if window]
+    for window in everything:
         i3(f"[con_id={window['id']}] floating disable, "
            f"{move.replace(' number', '')} build")
-    for window in ordered:
-        i3(f"[con_id={window['id']}] {move} {workspace}")
-        if tabs and window is tabs[0]:
-            i3(f"[con_id={window['id']}] split vertical, layout tabbed, "
-               f"mark --add _tabs{workspace}")
-        elif window in tabs:
-            i3(f"[con_id={window['id']}] "
-               f"move container to mark _tabs{workspace}")
+    ## The split needs a neighbour, so the editor comes before it. A window
+    ## is placed after the focused one.
+    for window in [*tabs[:1], editor]:
+        if window:
+            i3(f"[con_id={window['id']}] {move} {workspace}")
+            i3(f"[con_id={window['id']}] focus")
+    if tabs:
+        i3(f"[con_id={tabs[0]['id']}] split vertical, layout tabbed, "
+           f"mark --add _tabs{workspace}")
+    for window in tabs[1:]:
+        i3(f"[con_id={window['id']}] {move} {workspace}, "
+           f"move container to mark _tabs{workspace}")
     i3(f"unmark _tabs{workspace}")
     i3(f"workspace --no-auto-back-and-forth number {workspace}")
     if tabs:
         i3(f"[con_id={tabs[0]['id']}] focus")
     if editor:
-        i3(f"[con_id={editor['id']}] resize set width 60 ppt, focus")
+        i3(f"[con_id={editor['id']}] "
+           f"resize set width {EDITOR_WIDTH} ppt, focus")
 
 
 def main(argv):
