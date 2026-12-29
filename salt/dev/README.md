@@ -9,6 +9,7 @@ Development environment in Qubes OS.
 *   [Access Control](#access-control)
     *   [Remotes from the pillar](#remotes-from-the-pillar)
 *   [Usage](#usage)
+    *   [Run commands in a disposable](#run-commands-in-a-disposable)
 
 ## Description
 
@@ -90,6 +91,16 @@ If you want C tools, with the C library manual pages and the C reference:
 
 ```sh
 sudo qubesctl --skip-dom0 --targets=tpl-dev state.apply dev.install-c-tools
+```
+
+If you want to run builds and tests in a disposable with `devrun`, install it
+in the template and allow it in Dom0. The formulas `homelab-dev`,
+`personal-dev` and `otee-dev` install it by themselves, the policy covers all
+four qubes:
+
+```sh
+sudo qubesctl state.apply dev.devrun-policy
+sudo qubesctl --skip-dom0 --targets=tpl-dev state.apply dev.install-devrun
 ```
 
 ### Offline documentation
@@ -191,3 +202,44 @@ The development qube `dev` can be used for:
 As the `dev` qube has no netvm, configure the Qrexec policy to allow or ask
 calls to the `qusal.ConnectTCP` RPC service, so the qube can communicate with
 a remote repository for example.
+
+### Run commands in a disposable
+
+`devrun` sends the files of the current Git worktree to a disposable and runs
+a command there, in the same directory. Code from dependencies, build scripts
+and tests then does not run in the qube that holds your source, and the exit
+code is that of the command:
+
+```sh
+devrun make test
+devrun cargo test
+devrun pre-commit run --files $(git diff --cached --name-only)
+devrun sh -c 'cd backend && uv run pytest'
+```
+
+It works the same in `dev`, `homelab-dev`, `personal-dev` and `otee-dev`.
+Each qube can only call its own disposables, which have the tools of its
+template:
+
+*   `devrun COMMAND` uses `disp-QUBE`. It stays on, so the next run only
+    sends changed files and keeps build results and downloads.
+*   `devrun --clean COMMAND` uses a new disposable that is removed afterwards.
+    Use it before a push, to see if the project builds from nothing.
+*   `devrun --fetch PATH` copies a result, such as a binary, from `disp-QUBE`
+    to `~/QubesIncoming`. Treat it as untrusted.
+
+What to expect:
+
+*   Files ignored by Git, such as `.env`, are not sent.
+*   The Git history is not sent. The disposable has one commit with all files,
+    so commands that need tags or older commits do not work.
+*   Commands get no keyboard input.
+*   Changes that a command makes to files, such as a formatter, stay in the
+    disposable.
+*   Exit code 125 is an error of `devrun` itself.
+*   After an update of the template, shut it down and restart `disp-QUBE`.
+
+If the tests need containers, include `docker.install` in the `install` state
+of the formula. In its `create` state, enable the feature `service.docker` for
+`dvm-QUBE` and `disp-QUBE` only. Docker then does not run in the qube that
+holds your source. The formula `otee-dev` does this.
