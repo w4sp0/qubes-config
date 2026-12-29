@@ -125,6 +125,45 @@ comm -z -23 -- "${state}/paths" "${state}/paths.new" > "${state}/removed"
   xargs -0 -r cp -P --parents -t "${tree}" -- <"${state}/changed"
 )
 
+## The caller does not send '.git'. Tools such as pre-commit need a repository,
+## so keep a temporary one with only the files that were sent. A repository that
+## was not made here is left alone.
+throwaway_git(){
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+    git -c user.name=devrun -c user.email=devrun@localhost \
+    -C "${tree}" "${@}"
+}
+
+## Files of submodules belong to another repository, so do not
+## add them. They show as untracked.
+without_submodules(){
+  if test -f "${tree}/.gitmodules"; then
+    git config -f "${tree}/.gitmodules" --get-regexp '^submodule\..*\.path$' |
+      sed -e 's/^[^ ]* //'
+  fi >"${state}/submodules"
+  sed -e 's/[][\.*^$]/\\&/g' -e 's|.*|^&/|' <"${state}/submodules" \
+    >"${state}/submodules.regex"
+  grep -z -v -f "${state}/submodules.regex" || test "${?}" -eq 1
+  rm -f -- "${state}/submodules" "${state}/submodules.regex"
+}
+
+if command -v git >/dev/null; then
+  index_new="${state}/changed"
+  if ! test -e "${tree}/.git"; then
+    throwaway_git init -q --template= -b devrun
+    touch -- "${tree}/.git/devrun"
+    index_new="${state}/paths.new"
+  fi
+  if test -e "${tree}/.git/devrun" &&
+    { test -s "${index_new}" || test -s "${state}/removed"; }
+  then
+    throwaway_git update-index -z --force-remove --stdin <"${state}/removed"
+    without_submodules <"${index_new}" |
+      throwaway_git update-index -z --add --replace --stdin
+    throwaway_git commit -q --allow-empty --no-verify --no-gpg-sign -m devrun
+  fi
+fi
+
 updated="$(tr -cd '\0' <"${state}/changed" | wc -c)"
 removed="$(tr -cd '\0' <"${state}/removed" | wc -c)"
 mv -f -- "${state}/records.new" "${state}/records"
