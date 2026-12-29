@@ -151,17 +151,25 @@ throwaway_git(){
     -C "${tree}" "${@}"
 }
 
-## Files of submodules belong to another repository, so do not add them. They
-## show as untracked.
+submodules(){
+  test -f "${tree}/.gitmodules" || return 0
+  git config -f "${tree}/.gitmodules" --get-regexp '^submodule\..*\.path$' |
+    sed -e 's/^[^ ]* //'
+}
+
+## Files of submodules belong to another repository, so do not add them.
 without_submodules(){
-  if test -f "${tree}/.gitmodules"; then
-    git config -f "${tree}/.gitmodules" --get-regexp '^submodule\..*\.path$' |
-      sed -e 's/^[^ ]* //'
-  fi >"${state}/submodules"
-  sed -e 's/[][\.*^$]/\\&/g' -e 's|.*|^&/|' <"${state}/submodules" \
-    >"${state}/submodules.regex"
-  grep -z -v -f "${state}/submodules.regex" || test "${?}" -eq 1
-  rm -f -- "${state}/submodules" "${state}/submodules.regex"
+  submodules | sed -e 's/[][\.*^$]/\\&/g' -e 's|.*|^&/|' \
+    >"${state}/submodules"
+  grep -z -v -f "${state}/submodules" || test "${?}" -eq 1
+  rm -f -- "${state}/submodules"
+}
+
+## Add each submodule as an entry with a made up commit, as nothing reads it.
+add_submodules(){
+  submodules |
+    sed -e "s|^|160000 1111111111111111111111111111111111111111\t|" |
+    throwaway_git update-index --add --replace --index-info
 }
 
 if command -v git >/dev/null; then
@@ -181,6 +189,7 @@ if command -v git >/dev/null; then
     throwaway_git update-index -z --force-remove --stdin <"${state}/removed"
     without_submodules <"${index_new}" |
       throwaway_git update-index -z --add --replace --stdin
+    add_submodules
     throwaway_git commit -q --allow-empty --no-verify --no-gpg-sign -m devrun
   fi
 fi
