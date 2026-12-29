@@ -6,7 +6,6 @@ Cloud operations environment in Qubes OS.
 
 *   [Description](#description)
 *   [Installation](#installation)
-*   [Access Control](#access-control)
 *   [Usage](#usage)
 
 ## Description

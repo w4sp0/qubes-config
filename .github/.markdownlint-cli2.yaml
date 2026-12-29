@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: MIT
+
+---
+## The templates have other needs than the documentation, the same exceptions
+## as in 'scripts/markdown-lint.sh'. MD001 replaces MD002.
+config:
+  MD001: false
+  MD012: false
+  MD022: false
+  MD032: false
+  MD041: false

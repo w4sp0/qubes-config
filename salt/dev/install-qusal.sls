@@ -33,6 +33,8 @@ include:
       - reuse
 
 ## Fedora packages salt-lint, Debian does not, install it with pipx there.
+## Fedora does not package mdl, 'scripts/markdown-lint.sh' can use
+## markdownlint-cli2 instead.
 ## RPM tools are for 'scripts/spec-build.sh' and 'scripts/yumrepo-gen.sh'.
 {% set pkg = {
     'Debian': {
@@ -40,7 +42,7 @@ include:
     },
     'RedHat': {
       'pkg': ['salt-lint', 'rpm-build', 'rpm-sign', 'rpmlint',
-      'createrepo_c'],
+      'createrepo_c', 'markdownlint-cli2'],
     },
 }.get(grains.os_family) -%}
 

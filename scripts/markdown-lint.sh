@@ -1,6 +1,7 @@
 #!/bin/sh
 
 ## SPDX-FileCopyrightText: 2024 Benjamin Grande M. S. <ben.grande.b@gmail.com>
+## SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
 ##
 ## SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -13,7 +14,26 @@ repo_toplevel="$(git rev-parse --show-toplevel)"
 test -d "${repo_toplevel}" || exit 1
 cd "${repo_toplevel}"
 unset repo_toplevel
-./scripts/requires-program.sh mdl
+
+## Debian packages mdl, Fedora only markdownlint-cli2.
+if ! command -v mdl >/dev/null; then
+  command -v markdownlint-cli2 >/dev/null ||
+    { printf '%s\n' "Missing program: mdl or markdownlint-cli2" >&2; exit 1; }
+  if test -n "${1-}"; then
+    for f in "${@}"; do
+      shift
+      case "${f}" in
+        *.md) if test -f "${f}"; then set -- "${@}" "${f}"; fi;;
+        *) ;;
+      esac
+    done
+    test -n "${1-}" || exit 0
+  else
+    ## Backlog.md writes the files in backlog/.
+    set -- '**/*.md' '#backlog'
+  fi
+  exec markdownlint-cli2 "${@}"
+fi
 
 extra_files_rules="~MD002,~MD012,~MD022,~MD032,~MD041"
 find_tool="$(./scripts/best-program.sh fd fdfind find)"
