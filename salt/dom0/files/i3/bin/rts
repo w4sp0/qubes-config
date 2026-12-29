@@ -9,21 +9,22 @@
 usage: rts term                      choose a qube, open a floating terminal
        rts jump                      choose a window and go to it
        rts pad NAME QUBE COMMAND...  show or hide one window of QUBE
-       rts project WS QUBE SHELL [browser|term QUBE]
-           Build workspace WS, or put it back in order: tabs with a
-           shell in SHELL and a browser or terminal on the left, and a
-           narrow editor in QUBE on the right. Open windows are used again.
+       rts show WS                   show the pair of workspaces 1-2, 3-4,
+                                     5-6 or 7-8 on both screens, focus WS
+       rts project WS QUBE SHELL browser|term OTHER
+           Build the pair WS and WS+1, or put it back in order. Left screen:
+           a shell in SHELL and a narrow editor in QUBE. Right screen: a
+           browser or terminal in OTHER. Open windows are used again.
 """
 
 import json
-import os
 import re
 import subprocess
 import sys
 import time
 
-import qubesadmin
-
+## Workspaces that belong together: 1-2, 3-4, 5-6, 7-8.
+PAIRED = range(1, 9)
 MENU = [
     "dmenu", "-i", "-l", "25", "-nb", "#1a1a1a", "-nf", "#e8e8e8",
     "-sb", "#d97b2a", "-sf", "#0f0f0f",
@@ -108,6 +109,8 @@ def choose(prompt, choices):
 
 def term():
     """Open a floating terminal in a qube. The config makes it float."""
+    import qubesadmin  # pylint: disable=import-outside-toplevel
+
     app = qubesadmin.Qubes()
     qubes = []
     for line in app.qubesd_call("dom0", "admin.vm.List").decode().split("\n"):
@@ -205,57 +208,61 @@ def get_window(qube, instance, classes, command):
     return window
 
 
-def project(workspace, qube, shell, kind=None, other=None):
-    """Build a workspace for a project."""
-    i3(f"workspace --no-auto-back-and-forth number {workspace}")
-    move = "move --no-auto-back-and-forth container to workspace number"
+def show(number):
+    """Show a workspace, and the other one of its pair on the other screen."""
+    outputs = json.loads(subprocess.run(
+        ["i3-msg", "-t", "get_outputs"], stdout=subprocess.PIPE, check=True
+    ).stdout)
+    screens = [output for output in outputs if output["active"]]
+    screens.sort(key=lambda output: output["rect"]["x"])
+    go_to = "workspace --no-auto-back-and-forth number"
+    commands = []
+    if number in PAIRED and len(screens) > 1:
+        left = number - (number + 1) % 2
+        for place, screen in ((left, screens[0]), (left + 1, screens[-1])):
+            commands.append(f"{go_to} {place}")
+            commands.append(f"move workspace to output {screen['name']}")
+    i3("; ".join([*commands, f"{go_to} {number}"]))
+
+
+def project(number, qube, shell, kind, other):
+    """Build the pair of workspaces of a project."""
+    import qubesadmin  # pylint: disable=import-outside-toplevel
+
+    show(number)
+    move = "move --no-auto-back-and-forth container to workspace"
 
     def terminal(role, target):
         name = f"{role}-{qube}"
-        return get_window(
-            target, name, (),
-            f"xterm -name {name} -e tmux new-session -A -s {role}",
-        )
+        command = f"xterm -name {name}"
+        if target != "dom0":
+            command += f" -e tmux new-session -A -s {role}"
+        return get_window(target, name, (), command)
 
     app = qubesadmin.Qubes()
     if shell in app.domains and app.domains[shell].klass != "DispVM" \
             and getattr(app.domains[shell], "template_for_dispvms", False):
         shell = f"--dispvm={shell}"
 
-    editor = terminal("edit", qube)
-    tabs = [terminal("shell", shell)]
+    left = [terminal("edit", qube), terminal("shell", shell)]
     if kind == "browser":
-        tabs.append(get_window(
-            other, None, BROWSERS, os.environ.get("BROWSER_CMD", "chromium")
-        ))
-    elif kind == "term":
-        tabs.append(terminal("ops", other))
-    tabs = [window for window in tabs if window]
+        right = get_window(other, None, BROWSERS, "chromium")
+    else:
+        right = terminal("side", other)
 
-    ## Take them all out first, so that the order is always the same.
-    everything = [window for window in [*tabs, editor] if window]
-    for window in everything:
-        i3(f"[con_id={window['id']}] floating disable, "
-           f"{move.replace(' number', '')} build")
-    ## The split needs a neighbour, so the editor comes before it. A window
-    ## is placed after the focused one.
-    for window in [*tabs[:1], editor]:
-        if window:
-            i3(f"[con_id={window['id']}] {move} {workspace}")
-            i3(f"[con_id={window['id']}] focus")
-    if tabs:
-        i3(f"[con_id={tabs[0]['id']}] split vertical, layout tabbed, "
-           f"mark --add _tabs{workspace}")
-    for window in tabs[1:]:
-        i3(f"[con_id={window['id']}] {move} {workspace}, "
-           f"move container to mark _tabs{workspace}")
-    i3(f"unmark _tabs{workspace}")
-    i3(f"workspace --no-auto-back-and-forth number {workspace}")
-    if tabs:
-        i3(f"[con_id={tabs[0]['id']}] focus")
-    if editor:
-        i3(f"[con_id={editor['id']}] "
-           f"resize set width {EDITOR_WIDTH} ppt, focus")
+    ## Take them out first, so that the order is always the same. A window is
+    ## placed after the focused one.
+    left = [window for window in reversed(left) if window]
+    for window in left:
+        i3(f"[con_id={window['id']}] floating disable, {move} build")
+    if right:
+        i3(f"[con_id={right['id']}] {move} number {number + 1}")
+    for window in left:
+        i3(f"[con_id={window['id']}] {move} number {number}")
+        i3(f"[con_id={window['id']}] focus")
+    show(number)
+    i3(f"[instance=\"^(.*:)?edit-{qube}$\"] "
+       f"resize set width {EDITOR_WIDTH} ppt, focus")
 
 
 def main(argv):
@@ -267,8 +274,10 @@ def main(argv):
         jump()
     elif command == "pad" and len(args) >= 3:
         toggle_pad(args[0], args[1], " ".join(args[2:]))
-    elif command == "project" and len(args) in (3, 5):
-        project(*args)
+    elif command == "show" and len(args) == 1:
+        show(int(args[0]))
+    elif command == "project" and len(args) == 5:
+        project(int(args[0]), *args[1:])
     else:
         sys.exit(__doc__)
 
