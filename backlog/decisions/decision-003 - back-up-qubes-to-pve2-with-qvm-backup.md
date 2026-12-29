@@ -6,7 +6,7 @@ status: accepted
 ---
 ## Context
 Backups are started by hand (TASK-026). The qubes with
-`include_in_backups: True` hold about 19 GB. The computer usually runs for
+`include_in_backups: True` hold about 13 GB. The computer usually runs for
 about a week without a restart. dom0 has no network.
 Qubes OS backs up a running qube as it was before it was started. A nightly
 backup of qubes that run for a week would therefore hold data that is up to a
@@ -15,6 +15,10 @@ week old.
 4.3. It sends only changes, but it does not cover dom0, runs third-party code
 as root in dom0, and needs an account on the server that can change and
 delete files.
+The computer is in another country than pve2. The tailnet connects them
+through a relay with about 1 MB/s. A direct connection is not established,
+probably because of the provider's router in front of pfSense.
+
 pve2 has the pool `backup` with 7 TB available. Its root is not encrypted, so
 it is usable after a restart without a key.
 ## Decision
@@ -39,13 +43,13 @@ it is usable after a restart without a key.
   Everyone with access to dom0 can read it, and they can read all qubes too.
   A copy is kept outside the computer, on paper. The copy in `vault` alone is
   not enough, because `vault` is in the backup.
-- Running qubes: twice a week, Wednesday and Sunday at 03:00, the running
-  qubes in the scope are shut down and started again before the backup, five
-  minutes after a notification. A night that was missed is not made up for
-  during the day. The backup reads the saved state. A qube that does not shut
-  down is not killed, it is reported. `sys-tailscale` and `sys-ssh-agent` are
-  not restarted, the backup needs them.
-- After each start of the computer, a backup runs without restarts.
+- Schedule: once a week, Sunday at 03:00. A run takes about 8 hours, half of
+  it for the verification. A night that was missed is not made up for during
+  the day.
+- Running qubes: they are shut down and started again before the backup, five
+  minutes after a notification, because the backup reads the saved state. A
+  qube that does not shut down is not killed, it is reported. `sys-tailscale`
+  and `sys-ssh-agent` are not restarted, the backup needs them.
 - Retention: 7 daily, 4 weekly and 3 monthly verified backups. The server
   deletes old ones, never the newest verified one. Backups that were not
   verified are deleted after 14 days, if a newer verified one exists. dom0
@@ -53,17 +57,16 @@ it is usable after a restart without a key.
 - Verification: after each backup, `qvm-backup-restore --verify-only`. The
   script also checks that every qube in the scope was verified.
 - Report: a notification in dom0 on failure, and when the last verified
-  backup is older than 5 days.
+  backup is older than 9 days.
 ## Consequences
-- Each run sends about 19 GB before compression. 14 backups need at most
-  about 265 GB.
-- At most about four days of work in a running qube can be lost, less for
-  what was pushed to a Git server.
-- Windows, tmux sessions and unsaved files in the restarted qubes are lost on
-  these two nights.
+- Each run sends about 13 GB before compression. 14 backups need at most
+  about 185 GB.
+- Up to a week of work can be lost, less for what was pushed to a Git server.
+- Windows, tmux sessions and unsaved files in the restarted qubes are lost in
+  that night.
 - When pve2 or the tailnet is down, the run fails and is reported. The next
   run is a full backup again, so nothing has to be repaired.
-- All copies are on one server. A second copy, for example on pve1, or on a
-  USB disk away from home, is a separate task.
+- All copies are on one server. They are in another country than the
+  computer. A second copy is a separate task.
 - TASK-026.03 runs in dom0 and marks the backup. TASK-026.04 runs in the
   container and counts only marked backups.

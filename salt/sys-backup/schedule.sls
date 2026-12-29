@@ -46,19 +46,6 @@ schedule, see README.md.
     - onchanges:
       - file: "{{ slsdotpath }}-admin-systemd"
 
-## Not started: its time has passed, so it would run a backup at once.
-"{{ slsdotpath }}-admin-timer-qusal-backup":
-  {% if schedule -%}
-  service.enabled:
-  {%- else -%}
-  service.disabled:
-  {%- endif %}
-    - name: qusal-backup.timer
-    - require:
-      - file: "{{ slsdotpath }}-admin-bin"
-      - file: "{{ slsdotpath }}-admin-config-dir"
-      - cmd: "{{ slsdotpath }}-admin-systemd-reload"
-
 {% for timer in timers -%}
 "{{ slsdotpath }}-admin-timer-{{ timer }}":
   {% if schedule -%}

@@ -10,5 +10,7 @@ After=qubesd.service
 Type=oneshot
 ExecStart=/usr/local/bin/qusal-backup run --night
 TimeoutStopSec=10min
+## Only the script gets the signal, it ends the rest in order.
+KillMode=mixed
 Nice=10
 IOSchedulingClass=idle

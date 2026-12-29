@@ -78,7 +78,7 @@ The timers run only if the pillar of dom0 has a schedule, in the format of
 ```yaml
 qusal:
   sys-backup:
-    schedule: "Wed,Sun 03:00"
+    schedule: "Sun 03:00"
 ```
 
 ## Access Control
@@ -96,9 +96,8 @@ shut down and started again before the backup at night. Those that provide
 network, `sys-tailscale` and `sys-ssh-agent` keep running. A qube that does
 not shut down is not killed, you get a notification.
 
-A backup also runs 15 minutes after the computer starts, without restarts.
 Each backup is read back and verified. You get a notification when something
-fails, and when the last verified backup is older than 5 days.
+fails, and when the last verified backup is older than 9 days.
 
 In dom0:
 
@@ -106,7 +105,7 @@ In dom0:
 sudo qusal-backup scope            # what is backed up, what is restarted
 sudo qusal-backup run              # back up now
 sudo qusal-backup run --restart    # restart running qubes first
-journalctl -u 'qusal-backup*'      # what happened
+journalctl -u qusal-backup-night   # what happened at night
 qvm-run -p sys-backup 'qusal-backup-remote list'
 ```
 
