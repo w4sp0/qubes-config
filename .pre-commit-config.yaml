@@ -19,7 +19,7 @@ repos:
         language: script
         pass_filenames: true
         description: Prohibit Unicode
-        stages: [commit]
+        stages: [pre-commit]
 
       - id: spell-lint
         name: spell-lint
@@ -27,7 +27,7 @@ repos:
         language: script
         pass_filenames: true
         description: Spellcheck files
-        stages: [commit]
+        stages: [pre-commit]
 
       - id: shell-lint
         name: shell-lint
@@ -45,7 +45,7 @@ repos:
           \.(policy|asc|txt|top|sls|jinja|toml|vim|py|muttrc|nft|md|spec|
           list|sources|repo|socket|timer|service|y(a)?ml)$
         description: Lint Shellscripts
-        stages: [commit]
+        stages: [pre-commit]
 
       - id: markdown-lint
         name: markdown-lint
@@ -56,7 +56,7 @@ repos:
         ## Backlog.md writes these files, and their names contain spaces.
         exclude: ^backlog/
         description: Lint Markdown files
-        stages: [commit]
+        stages: [pre-commit]
 
       - id: python-lint
         name: python-lint
@@ -65,7 +65,7 @@ repos:
         pass_filenames: true
         files: \.py$
         description: Lint Python files
-        stages: [commit]
+        stages: [pre-commit]
 
       - id: salt-lint
         name: salt-lint
@@ -74,7 +74,7 @@ repos:
         pass_filenames: true
         files: (^minion.d/.*.conf|\.(sls|top|jinja|j2|tmpl|tst))$
         description: Lint Salt files
-        stages: [commit]
+        stages: [pre-commit]
 
       - id: yaml-lint
         name: yaml-lint
@@ -83,7 +83,7 @@ repos:
         pass_filenames: true
         files: \.(yaml|yml)$
         description: Lint YAML files
-        stages: [commit]
+        stages: [pre-commit]
 
       - id: qubesbuilder-gen
         name: qubesbuilder-gen
@@ -93,7 +93,7 @@ repos:
         pass_filenames: false
         files: salt/\S+/README.md
         description: Check if .qubesbuilder is up to date
-        stages: [commit]
+        stages: [pre-commit]
 
       # - id: spec-gen
       #   name: spec-gen
@@ -115,7 +115,7 @@ repos:
         language: python
         pass_filenames: false
         description: Lint files to comply with the REUSE Specification
-        stages: [commit]
+        stages: [pre-commit]
 
       - id: copyright-lint
         name: copyright-lint
@@ -123,7 +123,7 @@ repos:
         language: script
         pass_filenames: true
         description: Check if copyright information is correct
-        stages: [commit]
+        stages: [pre-commit]
 
       - id: commit-verify
         name: commit-verify
@@ -131,4 +131,4 @@ repos:
         language: script
         pass_filenames: false
         description: Verify if there is a valid signature associated with the revisions
-        stages: [push]
+        stages: [pre-push]
