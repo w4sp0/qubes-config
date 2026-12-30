@@ -27,8 +27,8 @@ import time
 PROJECTS = {
     "otee": {
         1: [("shell", "disp-otee-dev"), ("edit", "otee-dev")],
-        2: [("browser", "otee-browser")],
-        3: [("main", "cloud")],
+        2: [("main", "cloud")],
+        3: [("browser", "otee-browser")],
     },
     "homelab": {
         4: [("shell", "disp-homelab-dev"), ("edit", "homelab-dev")],
@@ -41,7 +41,7 @@ PROJECTS = {
     },
     "personal": {
         10: [("shell", "disp-personal-dev"), ("edit", "personal-dev")],
-        9: [("browser", "personal-browser")],
+        11: [("browser", "personal-browser")],
     },
 }
 MENU = [
