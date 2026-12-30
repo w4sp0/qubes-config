@@ -1,0 +1,17 @@
+#!/bin/sh
+
+## SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+##
+## SPDX-License-Identifier: AGPL-3.0-or-later
+
+## tasks: open the task list of lifeos. With 'board', the Kanban board.
+set -eu
+
+## No shell runs before Vim in a shortcut, so set the colours here.
+"${HOME}/.local/bin/theme" tty 2>/dev/null || true
+
+case "${1:-}" in
+  "") exec vim -c LifeosTasks;;
+  board) exec vim -c LifeosTasks -c LifeosBoard;;
+  *) printf '%s\n' "Usage: ${0##*/} [board]" >&2; exit 1;;
+esac
