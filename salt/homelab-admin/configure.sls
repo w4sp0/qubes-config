@@ -10,6 +10,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 include:
   - ssh.configure
+  - dotfiles.copy-font
+  - dotfiles.copy-sh
+  - dotfiles.copy-tmux
 
 "{{ slsdotpath }}-ssh-config":
   file.managed:

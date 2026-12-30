@@ -12,4 +12,15 @@ include:
   - dotfiles.copy-x11
   - dotfiles.copy-ssh
 
+"{{ slsdotpath }}-installed":
+  pkg.installed:
+    - require:
+      - sls: utils.tools.common.update
+    - install_recommends: False
+    - skip_suggestions: True
+    - setopt: "install_weak_deps=False"
+    - pkgs:
+      - tmux
+      - xclip
+
 {% endif %}
