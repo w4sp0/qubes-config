@@ -1,15 +1,35 @@
 #!/bin/sh
 
 ## SPDX-FileCopyrightText: 2023 - 2025 Benjamin Grande M. S. <ben.grande.b@gmail.com>
+## SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
 ##
 ## SPDX-License-Identifier: AGPL-3.0-or-later
 
+## Receive mail in a staging directory, then move what is new to the inbox.
+## The fetcher deletes its copy only if this succeeds.
+set -eu
 umask 077
 inbox_dir="${HOME}/mail/INBOX"
+## On the same file system as the inbox, so that a move is a rename.
+state_dir="${HOME}/.local/state/qusal-mail"
+incoming_dir="${state_dir}/incoming"
 uid="$(id -u -- user)"
 
 # shellcheck disable=SC2174
-mkdir -p -- "${inbox_dir}"
-chmod -- 0700 "${inbox_dir}"
+mkdir -p -- "${inbox_dir}" "${state_dir}"
+chmod -- 0700 "${inbox_dir}" "${state_dir}"
 
-qfile-unpacker "${uid}" "${inbox_dir}"
+exec 9>"${state_dir}/lock"
+if ! flock -w 60 9; then
+  printf '%s\n' "Another delivery is running" >&2
+  exit 1
+fi
+
+## Left by a delivery that failed. The fetcher still has that mail.
+rm -rf -- "${incoming_dir}"
+mkdir -- "${incoming_dir}"
+
+## With nothing to move, this only checks the list, before the transfer.
+qusal-mail-dedupe "${incoming_dir}" "${inbox_dir}" "${state_dir}/seen"
+qfile-unpacker "${uid}" "${incoming_dir}"
+qusal-mail-dedupe "${incoming_dir}" "${inbox_dir}" "${state_dir}/seen"

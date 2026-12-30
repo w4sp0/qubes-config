@@ -1,0 +1,72 @@
+#!/bin/sh
+
+## SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+##
+## SPDX-License-Identifier: AGPL-3.0-or-later
+
+# shellcheck disable=SC2312
+set -eu
+umask 077
+
+usage="Usage: ${0##*/} [init INBOX SEEN | INCOMING INBOX SEEN]"
+die(){
+  printf '%s\n' "${0##*/}: ${1}" >&2
+  exit 1
+}
+
+incoming="${1:?${usage}}"
+inbox="${2:?${usage}}"
+seen="${3:?${usage}}"
+
+mkdir -p -- "${inbox}/cur" "${inbox}/new" "${inbox}/tmp"
+
+if test "${incoming}" = "init"; then
+  test ! -e "${seen}" || die "the list exists already: ${seen}"
+  mkdir -p -- "${seen%/*}"
+  ## A name with a backslash makes sha256sum start the line with one.
+  find "${inbox}/cur" "${inbox}/new" -type f -exec sha256sum -- {} + |
+    sed 's/^\\//' | cut -c1-64 | LC_ALL=C sort -u >"${seen}.partial"
+  mv -- "${seen}.partial" "${seen}"
+  printf '%s\n' "$(wc -l <"${seen}") different mails in ${seen}"
+  exit 0
+fi
+
+if ! test -e "${seen}"; then
+  ## An empty list would let all mail in again, also what was deleted.
+  if find "${inbox}/cur" "${inbox}/new" -type f | grep -q .; then
+    die "no list of seen mail, run: ${0##*/} init '${inbox}' '${seen}'"
+  fi
+  : >"${seen}"
+fi
+
+status=0
+for sub in cur new; do
+  for file in "${incoming}/${sub}"/*; do
+    ## Also skips the pattern itself when the directory is empty.
+    if test -L "${file}" || ! test -f "${file}"; then
+      continue
+    fi
+
+    ## Read from stdin, so that the name cannot change the output.
+    hash="$(sha256sum <"${file}")"
+    hash="${hash%% *}"
+    if grep -qxF -- "${hash}" "${seen}"; then
+      rm -f -- "${file}"
+      continue
+    fi
+
+    dest="${inbox}/${sub}/${file##*/}"
+    if test -e "${dest}" || test -L "${dest}"; then
+      printf '%s\n' "${0##*/}: name exists already: ${dest}" >&2
+      status=1
+      continue
+    fi
+
+    ## Move first, record second. A crash in between leads to a duplicate,
+    ## the other order would lose the mail. The sync keeps that order on disk.
+    mv -- "${file}" "${dest}"
+    sync -- "${dest}"
+    printf '%s\n' "${hash}" >>"${seen}"
+  done
+done
+exit "${status}"

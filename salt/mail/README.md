@@ -407,6 +407,15 @@ Send the inbox to the reader:
 qusal-send-inbox
 ```
 
+The disposable fetcher forgets what it fetched when it restarts, and fetches
+the whole inbox again. The reader keeps a list of all mail that arrived and
+drops repeats. If the reader has mail but no list, it refuses new mail until
+you create the list in the reader:
+
+```sh
+qusal-mail-dedupe init ~/mail/INBOX ~/.local/state/qusal-mail/seen
+```
+
 ### Reader
 
 The reader renders e-mails with `mutt`.

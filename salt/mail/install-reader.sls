@@ -60,6 +60,15 @@ include:
     - group: root
     - makedirs: True
 
+"{{ slsdotpath }}-reader-bin-dedupe":
+  file.managed:
+    - name: /usr/bin/qusal-mail-dedupe
+    - source: salt://{{ slsdotpath }}/files/reader/bin/qusal-mail-dedupe
+    - mode: "0755"
+    - user: root
+    - group: root
+    - makedirs: True
+
 "{{ slsdotpath }}-reader-bin":
   file.managed:
     - name: /usr/bin/qusal-send-mail
