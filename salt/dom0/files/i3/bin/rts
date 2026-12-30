@@ -53,6 +53,7 @@ EDITOR_WIDTH = 40  # percent of the screen
 NEW_DISPOSABLE = "new disposable"
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "firefox")
 WAIT_SECONDS = 60
+MARK = "_rts"  # i3 does not show a mark that starts with "_"
 
 
 def i3(command):
@@ -236,31 +237,73 @@ def start_window(role, qube):
     start(qube, command)
 
 
+def ask(kind):
+    """Return the answer of i3 to a query."""
+    return json.loads(subprocess.run(
+        ["i3-msg", "-t", kind], stdout=subprocess.PIPE, check=True
+    ).stdout)
+
+
+def get_screens():
+    """Return the names of the screens from left to right."""
+    screens = [output for output in ask("get_outputs") if output["active"]]
+    screens.sort(key=lambda output: output["rect"]["x"])
+    return [screen["name"] for screen in screens]
+
+
 def show(numbers):
     """Show the first workspace on the left screen, the second on the right.
 
     The others stay behind the second one. The first one gets the focus.
     """
-    outputs = json.loads(subprocess.run(
-        ["i3-msg", "-t", "get_outputs"], stdout=subprocess.PIPE, check=True
-    ).stdout)
-    screens = [output for output in outputs if output["active"]]
-    screens.sort(key=lambda output: output["rect"]["x"])
+    screens = get_screens()
     go_to = "workspace --no-auto-back-and-forth number"
     commands = []
     if len(screens) > 1:
         for number in reversed(numbers):
             screen = screens[0 if number == numbers[0] else -1]
             commands.append(f"{go_to} {number}")
-            commands.append(f"move workspace to output {screen['name']}")
+            commands.append(f"move workspace to output {screen}")
     i3("; ".join([*commands, f"{go_to} {numbers[0]}"]))
+
+
+def arrange(layout, found):
+    """Put the windows of a project in order on its workspaces."""
+    numbers = list(layout)
+    ## The user can be elsewhere by now. Do not touch the focus then.
+    here = any(workspace["focused"] and workspace["num"] in numbers
+               for workspace in ask("get_workspaces"))
+
+    ## Take them out first, so that the order is always the same.
+    move = "move --no-auto-back-and-forth container to"
+    for window in filter(None, found.values()):
+        i3(f"[con_id={window['id']}] floating disable, {move} workspace build")
+    screens = get_screens()
+    for number, places in layout.items():
+        target = f"workspace number {number}"
+        for window in filter(None, map(found.get, places)):
+            con = f"[con_id={window['id']}]"
+            i3(f"{con} {move} {target}")
+            ## The next window goes to the right of this one.
+            i3(f"{con} mark --add {MARK}")
+            target = f"mark {MARK}"
+            screen = screens[0 if number == numbers[0] else -1]
+            i3(f"{con} move workspace to output {screen}")
+    i3(f"unmark {MARK}")
+    if here:
+        show(numbers[:2])
+    for (role, _), window in found.items():
+        if role == "edit" and window:
+            con = f"[con_id={window['id']}]"
+            i3(f"{con} resize set width {EDITOR_WIDTH} ppt")
+            if here:
+                i3(f"{con} focus")
 
 
 def project(name):
     """Build the workspaces of a project."""
     layout = PROJECTS[name]
-    numbers = list(layout)
-    show(numbers[:2])
+    show(list(layout)[:2])
 
     ## Start all that is missing at once, then wait for all of it.
     wanted = [place for places in layout.values() for place in places]
@@ -278,21 +321,7 @@ def project(name):
 
     wait_for(find_all)
 
-    ## Take them out first, so that the order is always the same. A window is
-    ## placed after the focused one.
-    move = "move --no-auto-back-and-forth container to workspace"
-    for window in filter(None, found.values()):
-        i3(f"[con_id={window['id']}] floating disable, {move} build")
-    for number, places in layout.items():
-        for window in filter(None, map(found.get, places)):
-            i3(f"[con_id={window['id']}] {move} number {number}")
-            i3(f"[con_id={window['id']}] focus")
-    show([number for number in numbers
-          if number in numbers[:2] or any(map(found.get, layout[number]))])
-    for (role, _), window in found.items():
-        if role == "edit" and window:
-            i3(f"[con_id={window['id']}] "
-               f"resize set width {EDITOR_WIDTH} ppt, focus")
+    arrange(layout, found)
 
 
 def main(argv):
