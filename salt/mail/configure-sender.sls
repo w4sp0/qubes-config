@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 include:
   - dotfiles.copy-x11
   - dotfiles.copy-sh
+  - dotfiles.copy-font
 
 "{{ slsdotpath }}-sender-msmtprc":
   file.managed:
