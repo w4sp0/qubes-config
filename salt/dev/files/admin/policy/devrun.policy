@@ -5,7 +5,8 @@
 ## Do not modify this file, create a new policy with a lower number in the
 ## file name instead. For example `30-user.policy`.
 ## Each qube may only start builds in its own disposables.
-{% for qube in ['dev', 'homelab-dev', 'otee-dev', 'personal-dev'] -%}
+{% for qube in ['dev', 'homelab-dev', 'otee-cloud-dev', 'otee-dev',
+                'personal-dev'] -%}
 qusal.DevRun * {{ qube }} disp-{{ qube }} allow
 qusal.DevRun * {{ qube }} @dispvm:dvm-{{ qube }} allow
 {% endfor -%}

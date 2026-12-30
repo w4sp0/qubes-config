@@ -95,8 +95,8 @@ sudo qubesctl --skip-dom0 --targets=tpl-dev state.apply dev.install-c-tools
 
 If you want to run builds and tests in a disposable with `devrun`, install it
 in the template and allow it in Dom0. The formulas `homelab-dev`,
-`personal-dev` and `otee-dev` install it by themselves, the policy covers all
-four qubes:
+`otee-cloud-dev`, `otee-dev` and `personal-dev` install it by themselves, the
+policy covers all five qubes:
 
 ```sh
 sudo qubesctl state.apply dev.devrun-policy
@@ -217,7 +217,8 @@ devrun pre-commit run --files $(git diff --cached --name-only)
 devrun sh -c 'cd backend && uv run pytest'
 ```
 
-It works the same in `dev`, `homelab-dev`, `personal-dev` and `otee-dev`.
+It works the same in `dev`, `homelab-dev`, `otee-cloud-dev`, `otee-dev` and
+`personal-dev`.
 Each qube can only call its own disposables, which have the tools of its
 template:
 

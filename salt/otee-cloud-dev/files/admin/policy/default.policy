@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 Radek Janik <cyberwassp@gmail.com>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+## Do not modify this file, create a new policy with a lower number in the
+## file name instead. For example `30-user.policy`.
+## The deny rules target only this template, else they would shadow the rules
+## of formulas that are read later.
+{% for name in ['terragrunt', 'terramate', 'tflint'] -%}
+qusal.InstallBinary +{{ name }} @tag:qusal-builder tpl-{{ sls_path }} allow user=root
+{% endfor -%}
+qusal.InstallBinary * @anyvm tpl-{{ sls_path }} deny
+
+## The disposables run downloaded code. They can only read the private modules
+## in the pillar qusal:otee-cloud-dev:modules:repos, and use no keys.
+{% set modules = salt['pillar.get']('qusal:' ~ sls_path ~ ':modules', {}) -%}
+{% for source in ['disp-' ~ sls_path, '@dispvm:dvm-' ~ sls_path] -%}
+{% for repo in modules.get('repos', []) -%}
+qusal.GitFetch +{{ repo }}     {{ source }} @default allow target=sys-git
+qusal.GitFetch +{{ repo }}.git {{ source }} @default allow target=sys-git
+{% endfor -%}
+qusal.GitFetch * {{ source }} @anyvm deny
+qusal.GitPush  * {{ source }} @anyvm deny
+qusal.GitInit  * {{ source }} @anyvm deny
+qusal.SshAgent * {{ source }} @anyvm deny
+qubes.Gpg2     * {{ source }} @anyvm deny
+{% endfor %}
+qubes.Filecopy * {{ sls_path }} disp-{{ sls_path }} ask default_target=disp-{{ sls_path }}
+qubes.Filecopy * {{ sls_path }} @default ask default_target=disp-{{ sls_path }}
+qubes.Filecopy * disp-{{ sls_path }} {{ sls_path }} ask default_target={{ sls_path }}
+qubes.Filecopy * disp-{{ sls_path }} @default ask default_target={{ sls_path }}
+qubes.Filecopy * @dispvm:dvm-{{ sls_path }} {{ sls_path }} ask default_target={{ sls_path }}
+qubes.Filecopy * @dispvm:dvm-{{ sls_path }} @default ask default_target={{ sls_path }}
+## vim:ft=qrexecpolicy

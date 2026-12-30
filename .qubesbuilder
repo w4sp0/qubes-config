@@ -34,6 +34,7 @@ host:
       - rpm_spec/qusal-mgmt.spec
       - rpm_spec/qusal-mirage-builder.spec
       - rpm_spec/qusal-opentofu.spec
+      - rpm_spec/qusal-otee-cloud-dev.spec
       - rpm_spec/qusal-otee-dev.spec
       - rpm_spec/qusal-personal-browser.spec
       - rpm_spec/qusal-personal-dev.spec
