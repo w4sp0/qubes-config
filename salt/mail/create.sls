@@ -97,6 +97,7 @@ prefs:
 - template: tpl-{{ slsdotpath }}-reader
 - label: red
 - audiovm: ""
+- netvm: ""
 - vcpus: 1
 - memory: 200
 - maxmem: 350
