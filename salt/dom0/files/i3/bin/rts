@@ -10,8 +10,9 @@ usage: rts term                      choose a qube, open a floating terminal
        rts jump                      choose a window and go to it
        rts pad NAME QUBE COMMAND...  show or hide one window of QUBE
        rts project NAME              build the workspaces of a project, or
-                                     put them back in order. Open windows are
-                                     used again. See PROJECTS for the names.
+                                     put them back in order, without going
+                                     there. Open windows are used again. See
+                                     PROJECTS for the names.
 """
 
 import json
@@ -251,34 +252,21 @@ def get_screens():
     return [screen["name"] for screen in screens]
 
 
-def show(numbers):
-    """Show the first workspace on the left screen, the second on the right.
-
-    The others stay behind the second one. The first one gets the focus.
-    """
-    screens = get_screens()
-    go_to = "workspace --no-auto-back-and-forth number"
-    commands = []
-    if len(screens) > 1:
-        for number in reversed(numbers):
-            screen = screens[0 if number == numbers[0] else -1]
-            commands.append(f"{go_to} {number}")
-            commands.append(f"move workspace to output {screen}")
-    i3("; ".join([*commands, f"{go_to} {numbers[0]}"]))
-
-
 def arrange(layout, found):
-    """Put the windows of a project in order on its workspaces."""
-    numbers = list(layout)
-    ## The user can be elsewhere by now. Do not touch the focus then.
-    here = any(workspace["focused"] and workspace["num"] in numbers
-               for workspace in ask("get_workspaces"))
+    """Put the windows of a project in order on its workspaces.
+
+    The user stays on the same workspace and in the same window.
+    """
+    moved = [window["id"] for window in found.values() if window]
+    focused = [window["id"] for window in windows()
+               if window["focused"] and window["id"] in moved]
 
     ## Take them out first, so that the order is always the same.
     move = "move --no-auto-back-and-forth container to"
-    for window in filter(None, found.values()):
-        i3(f"[con_id={window['id']}] floating disable, {move} workspace build")
+    for window in moved:
+        i3(f"[con_id={window}] floating disable, {move} workspace build")
     screens = get_screens()
+    first = next(iter(layout))
     for number, places in layout.items():
         target = f"workspace number {number}"
         for window in filter(None, map(found.get, places)):
@@ -287,23 +275,21 @@ def arrange(layout, found):
             ## The next window goes to the right of this one.
             i3(f"{con} mark --add {MARK}")
             target = f"mark {MARK}"
-            screen = screens[0 if number == numbers[0] else -1]
+            screen = screens[0 if number == first else -1]
             i3(f"{con} move workspace to output {screen}")
     i3(f"unmark {MARK}")
-    if here:
-        show(numbers[:2])
     for (role, _), window in found.items():
         if role == "edit" and window:
-            con = f"[con_id={window['id']}]"
-            i3(f"{con} resize set width {EDITOR_WIDTH} ppt")
-            if here:
-                i3(f"{con} focus")
+            i3(f"[con_id={window['id']}] "
+               f"resize set width {EDITOR_WIDTH} ppt")
+    ## A window that moves loses the focus.
+    for window in focused:
+        i3(f"[con_id={window}] focus")
 
 
 def project(name):
     """Build the workspaces of a project."""
     layout = PROJECTS[name]
-    show(list(layout)[:2])
 
     ## Start all that is missing at once, then wait for all of it.
     wanted = [place for places in layout.values() for place in places]
@@ -320,7 +306,6 @@ def project(name):
         return all(found.values())
 
     wait_for(find_all)
-
     arrange(layout, found)
 
 
