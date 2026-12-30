@@ -30,7 +30,7 @@ MENU = [
     "-sb", "#d97b2a", "-sf", "#0f0f0f",
 ]
 PAD_SIZE = "resize set 1200 700, move position center"
-EDITOR_WIDTH = 40  # percent of the screen
+EDITOR_WIDTH = 30  # percent of the screen
 NEW_DISPOSABLE = "new disposable"
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "firefox")
 WAIT_SECONDS = 60
@@ -236,7 +236,9 @@ def project(number, qube, shell, kind, other):
         name = f"{role}-{qube}"
         command = f"xterm -name {name}"
         if target != "dom0":
-            command += f" -e tmux new-session -A -s {role}"
+            ## No shell runs outside tmux, so set the colours here.
+            command += (" -e sh -c '~/.local/bin/theme tty; "
+                        f"exec tmux new-session -A -s {role}'")
         return get_window(target, name, (), command)
 
     app = qubesadmin.Qubes()
